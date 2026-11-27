@@ -1,0 +1,15 @@
+# Environment variables
+.env
+backend/.env
+frontend/.env.local
+
+# Binaries & build outputs
+backend/bin/
+backend/*.exe
+frontend/.next/
+frontend/out/
+frontend/node_modules/
+
+# OS & Editor
+.DS_Store
+Thumbs.db
