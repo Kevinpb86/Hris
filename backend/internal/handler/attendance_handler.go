@@ -127,9 +127,10 @@ func (h *AttendanceHandler) UpdateOfficeLocation(c *gin.Context) {
 }
 
 type clockInRequest struct {
-	Lat   *float64 `json:"lat"`
-	Lng   *float64 `json:"lng"`
-	Notes *string  `json:"notes"`
+	Lat      *float64 `json:"lat"`
+	Lng      *float64 `json:"lng"`
+	PhotoURL *string  `json:"photo_url"`
+	Notes    *string  `json:"notes"`
 }
 
 func (h *AttendanceHandler) ClockIn(c *gin.Context) {
@@ -210,6 +211,7 @@ func (h *AttendanceHandler) ClockIn(c *gin.Context) {
 		ClockInLat:            req.Lat,
 		ClockInLng:            req.Lng,
 		ClockInDistanceMeters: distancePtr,
+		ClockInPhotoURL:       req.PhotoURL,
 		Notes:                 req.Notes,
 	}
 

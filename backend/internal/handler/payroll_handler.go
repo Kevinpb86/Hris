@@ -83,6 +83,26 @@ func (h *PayrollHandler) GetPeriodPayrolls(c *gin.Context) {
 	OK(c, "payrolls loaded", payrolls)
 }
 
+func (h *PayrollHandler) MyPayrolls(c *gin.Context) {
+	empID, ok := GetEmployeeID(c)
+	if !ok {
+		Fail(c, http.StatusBadRequest, "employee profile not linked to this account")
+		return
+	}
+
+	var payrolls []model.Payroll
+	if err := h.db.Model(&model.Payroll{}).
+		Preload("PayrollPeriod").
+		Preload("Items").
+		Where("employee_id = ? AND status IN ?", empID, []string{"approved", "paid"}).
+		Order("id DESC").
+		Find(&payrolls).Error; err != nil {
+		Fail(c, http.StatusInternalServerError, "failed to load personal payslips")
+		return
+	}
+	OK(c, "my payslips loaded", payrolls)
+}
+
 type generatePayrollRequest struct {
 	PeriodCode string `json:"period_code" binding:"required"`
 	PeriodName string `json:"period_name" binding:"required"`

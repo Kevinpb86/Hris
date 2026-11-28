@@ -9,6 +9,9 @@ backend/*.exe
 frontend/.next/
 frontend/out/
 frontend/node_modules/
+mobile/build/
+mobile/.dart_tool/
+backend/uploads/
 
 # OS & Editor
 .DS_Store

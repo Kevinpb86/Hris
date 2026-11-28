@@ -18,7 +18,8 @@ Hris/
 │   │   ├── seed/
 │   │   └── service/
 │   └── migrations/   # Skema SQL MySQL/MariaDB (InnoDB, DECIMAL(15,2))
-└── frontend/         # Next.js App Router + Tailwind CSS + Recharts
+├── frontend/         # Next.js App Router + Tailwind CSS + Recharts
+└── mobile/           # Aplikasi Mobile Flutter (Android & iOS) untuk Karyawan
 ```
 
 ## Cara Menjalankan di Lokal
@@ -51,6 +52,17 @@ npm run dev
 ```
 
 Buka `http://localhost:3000` di browser.
+
+### 4. Jalankan Aplikasi Mobile (Flutter)
+```bash
+cd mobile
+flutter pub get
+flutter run
+```
+
+* **Chrome (Web Preview):** `flutter run -d chrome` (URL API otomatis ke `http://localhost:8080/api/v1`).
+* **Android Emulator:** URL server API default otomatis mengarah ke `http://10.0.2.2:8080/api/v1`.
+* **HP Fisik via WiFi:** Buka menu **Pengaturan Server API** di layar login aplikasi mobile, lalu isi dengan IP LAN komputer Anda (contoh: `http://192.168.1.10:8080/api/v1`).
 
 ## Akun Demo (Password: `Hris12345!`)
 - **HR Admin:** `hr@hris.local`

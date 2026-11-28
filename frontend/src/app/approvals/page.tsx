@@ -12,6 +12,7 @@ export default function ApprovalsPage() {
     'pending'
   );
   const [items, setItems] = useState<EnrichedApproval[]>([]);
+  const [comments, setComments] = useState<Record<number, string>>({});
   const [loading, setLoading] = useState(true);
   const [feedback, setFeedback] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -51,16 +52,22 @@ export default function ApprovalsPage() {
   const handleDecide = async (id: number, action: 'approve' | 'reject') => {
     setFeedback(null);
     setError(null);
+    const note = comments[id]?.trim();
+    if (action === 'reject' && !note) {
+      setError('Mohon isi alasan penolakan pada kolom catatan sebelum menolak pengajuan.');
+      return;
+    }
+
     try {
       await approvalApi.decide(
         id,
         action,
-        action === 'approve' ? 'Disetujui' : 'Ditolak'
+        note || (action === 'approve' ? 'Disetujui' : 'Ditolak')
       );
       setFeedback(
         action === 'approve'
           ? 'Approval berhasil disetujui dan status diperbarui.'
-          : 'Approval telah ditolak.'
+          : 'Approval telah ditolak beserta alasannya.'
       );
       await loadApprovals();
     } catch (err) {
@@ -79,7 +86,7 @@ export default function ApprovalsPage() {
             Pusat Approval Berjenjang
           </h1>
           <p className="text-sm text-slate-500">
-            Alur persetujuan Manager → HR Admin untuk cuti dan periode payroll.
+            Alur persetujuan Manager → HR Admin untuk cuti, lembur, koreksi absensi, dan payroll.
           </p>
         </div>
 
@@ -156,27 +163,43 @@ export default function ApprovalsPage() {
                   <p>Departemen: {ap.department || '-'}</p>
                   <p>Detail: {ap.summary_info || '-'}</p>
                   <p>Diajukan: {formatDateID(ap.created_at)}</p>
+                  {ap.comment && (
+                    <p className="text-slate-700 font-medium pt-1">
+                      Catatan: {ap.comment}
+                    </p>
+                  )}
                 </div>
               </div>
 
               {canDecide && ap.status === 'pending' && (
-                <div className="flex items-center gap-2 pt-3 border-t border-slate-100">
-                  <button
-                    type="button"
-                    onClick={() => handleDecide(ap.id, 'approve')}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2 rounded-xl cursor-pointer"
-                  >
-                    <CheckCircle2 className="w-4 h-4" />
-                    Approve
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleDecide(ap.id, 'reject')}
-                    className="flex-1 inline-flex items-center justify-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold py-2 rounded-xl cursor-pointer"
-                  >
-                    <XCircle className="w-4 h-4" />
-                    Reject
-                  </button>
+                <div className="space-y-2.5 pt-3 border-t border-slate-100">
+                  <input
+                    type="text"
+                    placeholder="Catatan / alasan (wajib jika menolak)..."
+                    value={comments[ap.id] || ''}
+                    onChange={(e) =>
+                      setComments((prev) => ({ ...prev, [ap.id]: e.target.value }))
+                    }
+                    className="w-full px-3 py-2 rounded-xl border border-slate-200 text-xs"
+                  />
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => handleDecide(ap.id, 'approve')}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold py-2 rounded-xl cursor-pointer"
+                    >
+                      <CheckCircle2 className="w-4 h-4" />
+                      Approve
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleDecide(ap.id, 'reject')}
+                      className="flex-1 inline-flex items-center justify-center gap-1.5 bg-rose-50 hover:bg-rose-100 text-rose-700 text-xs font-semibold py-2 rounded-xl cursor-pointer"
+                    >
+                      <XCircle className="w-4 h-4" />
+                      Reject
+                    </button>
+                  </div>
                 </div>
               )}
             </div>

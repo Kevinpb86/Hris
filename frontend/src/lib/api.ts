@@ -1,13 +1,17 @@
 import type {
+  Announcement,
   Attendance,
+  AttendanceCorrection,
   DashboardSummary,
   Department,
   Employee,
   EnrichedApproval,
+  Holiday,
   LeaveBalance,
   LeaveRequest,
   LeaveType,
   OfficeLocation,
+  OvertimeRequest,
   Payroll,
   PayrollPeriodSummary,
   Position,
@@ -15,6 +19,7 @@ import type {
 } from '@/types/hris';
 
 const API_BASE = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:8080/api/v1';
+export const API_ORIGIN = API_BASE.replace(/\/api\/v1\/?$/, '');
 
 export const TOKEN_STORAGE_KEY = 'hris_access_token';
 
@@ -22,6 +27,12 @@ interface ApiEnvelope<T> {
   success: boolean;
   message: string;
   data: T;
+}
+
+export function resolveAssetUrl(path?: string | null): string | null {
+  if (!path) return null;
+  if (path.startsWith('http://') || path.startsWith('https://')) return path;
+  return `${API_ORIGIN}${path.startsWith('/') ? '' : '/'}${path}`;
 }
 
 export async function apiFetch<T>(
@@ -32,7 +43,9 @@ export async function apiFetch<T>(
     typeof window !== 'undefined' ? localStorage.getItem(TOKEN_STORAGE_KEY) : null;
 
   const headers = new Headers(options.headers);
-  if (!headers.has('Content-Type') && options.body) {
+  const isFormData =
+    typeof FormData !== 'undefined' && options.body instanceof FormData;
+  if (!headers.has('Content-Type') && options.body && !isFormData) {
     headers.set('Content-Type', 'application/json');
   }
   if (token) {
@@ -52,6 +65,17 @@ export async function apiFetch<T>(
   return json.data as T;
 }
 
+export const uploadApi = {
+  uploadFile: (file: File) => {
+    const fd = new FormData();
+    fd.append('file', file);
+    return apiFetch<{ url: string; filename: string; size: number }>('/uploads', {
+      method: 'POST',
+      body: fd,
+    });
+  },
+};
+
 export const authApi = {
   login: (email: string, password: string) =>
     apiFetch<{ token: string; user: User; employee: Employee | null }>('/auth/login', {
@@ -62,6 +86,16 @@ export const authApi = {
     apiFetch<{ user: User; employee: Employee | null; leave_balances: LeaveBalance[] }>(
       '/auth/me'
     ),
+  updateProfile: (phone: string) =>
+    apiFetch<Employee>('/auth/me', {
+      method: 'PUT',
+      body: JSON.stringify({ phone }),
+    }),
+  changePassword: (current_password: string, new_password: string) =>
+    apiFetch<{ updated: boolean }>('/auth/change-password', {
+      method: 'POST',
+      body: JSON.stringify({ current_password, new_password }),
+    }),
 };
 
 export const dashboardApi = {
@@ -111,12 +145,18 @@ export const attendanceApi = {
       method: 'PUT',
       body: JSON.stringify(payload),
     }),
-  clockIn: (payload?: { lat?: number; lng?: number; notes?: string }) =>
+  clockIn: (payload?: {
+    lat?: number;
+    lng?: number;
+    photo_url?: string;
+    notes?: string;
+  }) =>
     apiFetch<Attendance>('/attendances/clock-in', {
       method: 'POST',
       body: JSON.stringify({
         lat: payload?.lat ?? null,
         lng: payload?.lng ?? null,
+        photo_url: payload?.photo_url ?? null,
         notes: payload?.notes ?? null,
       }),
     }),
@@ -136,8 +176,72 @@ export const leaveApi = {
     start_date: string;
     end_date: string;
     reason: string;
+    attachment_url?: string | null;
   }) =>
     apiFetch<LeaveRequest>('/leaves', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  cancel: (id: number) =>
+    apiFetch<unknown>(`/leaves/${id}/cancel`, {
+      method: 'POST',
+    }),
+};
+
+export const overtimeApi = {
+  list: () => apiFetch<OvertimeRequest[]>('/overtimes'),
+  create: (payload: {
+    overtime_date: string;
+    start_time: string;
+    end_time: string;
+    reason: string;
+  }) =>
+    apiFetch<OvertimeRequest>('/overtimes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  cancel: (id: number) =>
+    apiFetch<unknown>(`/overtimes/${id}/cancel`, {
+      method: 'POST',
+    }),
+};
+
+export const correctionApi = {
+  list: () => apiFetch<AttendanceCorrection[]>('/attendance-corrections'),
+  create: (payload: {
+    attendance_date: string;
+    requested_clock_in: string;
+    requested_clock_out?: string | null;
+    reason: string;
+  }) =>
+    apiFetch<AttendanceCorrection>('/attendance-corrections', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+};
+
+export const announcementApi = {
+  list: () => apiFetch<Announcement[]>('/announcements'),
+  create: (payload: {
+    title: string;
+    content: string;
+    category: 'general' | 'policy' | 'holiday' | 'payroll';
+    is_pinned: boolean;
+  }) =>
+    apiFetch<Announcement>('/announcements', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  remove: (id: number) =>
+    apiFetch<unknown>(`/announcements/${id}`, {
+      method: 'DELETE',
+    }),
+};
+
+export const holidayApi = {
+  list: () => apiFetch<Holiday[]>('/holidays'),
+  create: (payload: { holiday_date: string; name: string; is_national: boolean }) =>
+    apiFetch<Holiday>('/holidays', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
@@ -154,6 +258,7 @@ export const approvalApi = {
 };
 
 export const payrollApi = {
+  my: () => apiFetch<Payroll[]>('/payroll/my'),
   periods: () => apiFetch<PayrollPeriodSummary[]>('/payroll/periods'),
   periodPayrolls: (periodId: number) =>
     apiFetch<Payroll[]>(`/payroll/periods/${periodId}/payrolls`),

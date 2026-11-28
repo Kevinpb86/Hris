@@ -1,7 +1,9 @@
 package handler
 
 import (
+	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -70,14 +72,25 @@ func (h *LeaveHandler) ListRequests(c *gin.Context) {
 		Fail(c, http.StatusInternalServerError, "failed to load leave requests")
 		return
 	}
+
+	ids := make([]uint64, len(requests))
+	for i := range requests {
+		ids[i] = requests[i].ID
+	}
+	comments := fetchLatestApprovalComments(h.db, "leave_request", ids)
+	for i := range requests {
+		requests[i].DecisionComment = comments[requests[i].ID]
+	}
+
 	OK(c, "leave requests loaded", requests)
 }
 
 type createLeaveRequest struct {
-	LeaveTypeID uint64 `json:"leave_type_id" binding:"required"`
-	StartDate   string `json:"start_date" binding:"required"`
-	EndDate     string `json:"end_date" binding:"required"`
-	Reason      string `json:"reason" binding:"required,min=5"`
+	LeaveTypeID   uint64  `json:"leave_type_id" binding:"required"`
+	StartDate     string  `json:"start_date" binding:"required"`
+	EndDate       string  `json:"end_date" binding:"required"`
+	Reason        string  `json:"reason" binding:"required,min=5"`
+	AttachmentURL *string `json:"attachment_url"`
 }
 
 func (h *LeaveHandler) CreateRequest(c *gin.Context) {
@@ -105,6 +118,16 @@ func (h *LeaveHandler) CreateRequest(c *gin.Context) {
 	}
 	if endDate.Before(startDate) {
 		Fail(c, http.StatusBadRequest, "end_date cannot be before start_date")
+		return
+	}
+
+	var leaveType model.LeaveType
+	if err := h.db.First(&leaveType, req.LeaveTypeID).Error; err != nil {
+		Fail(c, http.StatusBadRequest, "invalid leave_type_id")
+		return
+	}
+	if leaveType.RequiresAttachment && (req.AttachmentURL == nil || strings.TrimSpace(*req.AttachmentURL) == "") {
+		Fail(c, http.StatusBadRequest, "lampiran surat dokter wajib diunggah untuk "+leaveType.Name)
 		return
 	}
 
@@ -141,6 +164,7 @@ func (h *LeaveHandler) CreateRequest(c *gin.Context) {
 			EndDate:           endDate,
 			TotalDays:         totalDays,
 			Reason:            req.Reason,
+			AttachmentURL:     req.AttachmentURL,
 			Status:            status,
 			CurrentApproverID: approverID,
 			SubmittedAt:       time.Now(),
@@ -175,4 +199,55 @@ func (h *LeaveHandler) CreateRequest(c *gin.Context) {
 
 	_ = h.db.Preload("Employee").Preload("LeaveType").First(&created, created.ID).Error
 	Created(c, "leave request submitted", created)
+}
+
+func (h *LeaveHandler) CancelRequest(c *gin.Context) {
+	id, ok := ParseUintParam(c, "id")
+	if !ok {
+		return
+	}
+
+	empID, hasEmp := GetEmployeeID(c)
+	role := GetRole(c)
+	actorUserID, _ := GetUserID(c)
+
+	err := h.db.Transaction(func(tx *gorm.DB) error {
+		var lr model.LeaveRequest
+		if err := tx.First(&lr, id).Error; err != nil {
+			return err
+		}
+		if role != "hr_admin" && (!hasEmp || lr.EmployeeID != empID) {
+			return errors.New("forbidden: cannot cancel another employee's request")
+		}
+		if lr.Status != "pending_manager" && lr.Status != "pending_hr" {
+			return errors.New("only pending leave requests can be cancelled")
+		}
+
+		lr.Status = "cancelled"
+		lr.CurrentApproverID = nil
+		if err := tx.Save(&lr).Error; err != nil {
+			return err
+		}
+
+		if err := tx.Where("entity_type = ? AND entity_id = ? AND status = ?",
+			"leave_request", lr.ID, "pending").Delete(&model.Approval{}).Error; err != nil {
+			return err
+		}
+
+		ip := c.ClientIP()
+		_ = tx.Create(&model.AuditLog{
+			ActorUserID: &actorUserID,
+			Action:      "CANCEL_LEAVE_REQUEST",
+			EntityType:  "leave_request",
+			EntityID:    &lr.ID,
+			IPAddress:   &ip,
+		}).Error
+		return nil
+	})
+	if err != nil {
+		Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	OK(c, "leave request cancelled", gin.H{"id": id, "status": "cancelled"})
 }

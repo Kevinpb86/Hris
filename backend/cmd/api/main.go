@@ -26,6 +26,7 @@ func main() {
 
 	router := gin.Default()
 	router.Use(middleware.CORS(cfg.CORSAllowedOrigin))
+	router.Static("/uploads", "./uploads")
 
 	router.GET("/health", handler.Health(db))
 
@@ -36,6 +37,8 @@ func main() {
 	leaveH := handler.NewLeaveHandler(db)
 	approvalH := handler.NewApprovalHandler(db)
 	payrollH := handler.NewPayrollHandler(db)
+	uploadH := handler.NewUploadHandler("./uploads")
+	essH := handler.NewESSHandler(db)
 
 	v1 := router.Group("/api/v1")
 	{
@@ -46,6 +49,9 @@ func main() {
 		{
 			// Accessible to all authenticated users (including employees)
 			protected.GET("/auth/me", authH.Me)
+			protected.PUT("/auth/me", authH.UpdateProfile)
+			protected.POST("/auth/change-password", authH.ChangePassword)
+			protected.POST("/uploads", uploadH.Upload)
 
 			protected.GET("/attendances", attH.List)
 			protected.GET("/attendances/office-location", attH.GetOfficeLocation)
@@ -57,6 +63,24 @@ func main() {
 			protected.GET("/leaves/balances", leaveH.ListBalances)
 			protected.GET("/leaves", leaveH.ListRequests)
 			protected.POST("/leaves", leaveH.CreateRequest)
+			protected.POST("/leaves/:id/cancel", leaveH.CancelRequest)
+
+			protected.GET("/overtimes", essH.ListOvertimes)
+			protected.POST("/overtimes", essH.CreateOvertime)
+			protected.POST("/overtimes/:id/cancel", essH.CancelOvertime)
+
+			protected.GET("/attendance-corrections", essH.ListCorrections)
+			protected.POST("/attendance-corrections", essH.CreateCorrection)
+
+			protected.GET("/announcements", essH.ListAnnouncements)
+			protected.POST("/announcements", middleware.RequireRoles("hr_admin"), essH.CreateAnnouncement)
+			protected.DELETE("/announcements/:id", middleware.RequireRoles("hr_admin"), essH.DeleteAnnouncement)
+
+			protected.GET("/holidays", essH.ListHolidays)
+			protected.POST("/holidays", middleware.RequireRoles("hr_admin"), essH.CreateHoliday)
+
+			// Employee self-service payslip (strictly own approved/paid payslips only)
+			protected.GET("/payroll/my", payrollH.MyPayrolls)
 
 			// Restricted to HR Admin and Manager only
 			mgmt := protected.Group("")

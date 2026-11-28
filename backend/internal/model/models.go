@@ -105,6 +105,7 @@ type Attendance struct {
 	ClockInLat            *float64        `gorm:"type:decimal(10,7)" json:"clock_in_lat"`
 	ClockInLng            *float64        `gorm:"type:decimal(10,7)" json:"clock_in_lng"`
 	ClockInDistanceMeters *int            `json:"clock_in_distance_meters"`
+	ClockInPhotoURL       *string         `gorm:"size:500" json:"clock_in_photo_url"`
 	Notes                 *string         `gorm:"type:text" json:"notes"`
 	CreatedAt             time.Time       `json:"created_at"`
 	UpdatedAt             time.Time       `json:"updated_at"`
@@ -149,6 +150,7 @@ type LeaveRequest struct {
 	Status            string     `gorm:"type:enum('pending_manager','pending_hr','approved','rejected','cancelled');not null;default:'pending_manager'" json:"status"`
 	CurrentApproverID *uint64    `gorm:"index" json:"current_approver_id"`
 	CurrentApprover   *Employee  `gorm:"foreignKey:CurrentApproverID" json:"current_approver,omitempty"`
+	DecisionComment   *string    `gorm:"-" json:"decision_comment,omitempty"`
 	SubmittedAt       time.Time  `gorm:"not null" json:"submitted_at"`
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
@@ -216,7 +218,7 @@ type PayrollItem struct {
 
 type Approval struct {
 	ID           uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
-	EntityType   string     `gorm:"type:enum('leave_request','payroll_period','overtime');not null" json:"entity_type"`
+	EntityType   string     `gorm:"type:enum('leave_request','payroll_period','overtime','attendance_correction');not null" json:"entity_type"`
 	EntityID     uint64     `gorm:"not null" json:"entity_id"`
 	StepOrder    uint8      `gorm:"not null;default:1" json:"step_order"`
 	ApproverRole string     `gorm:"type:enum('manager','hr_admin');not null" json:"approver_role"`
@@ -227,6 +229,59 @@ type Approval struct {
 	ActedAt      *time.Time `json:"acted_at"`
 	CreatedAt    time.Time  `json:"created_at"`
 	UpdatedAt    time.Time  `json:"updated_at"`
+}
+
+type OvertimeRequest struct {
+	ID                uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	EmployeeID        uint64    `gorm:"not null;index" json:"employee_id"`
+	Employee          *Employee `gorm:"foreignKey:EmployeeID" json:"employee,omitempty"`
+	OvertimeDate      time.Time `gorm:"type:date;not null" json:"overtime_date"`
+	StartTime         string    `gorm:"type:time;not null" json:"start_time"`
+	EndTime           string    `gorm:"type:time;not null" json:"end_time"`
+	DurationMinutes   int       `gorm:"not null;default:0" json:"duration_minutes"`
+	Reason            string    `gorm:"type:text;not null" json:"reason"`
+	Status            string    `gorm:"type:enum('pending_manager','pending_hr','approved','rejected','cancelled');not null;default:'pending_manager'" json:"status"`
+	CurrentApproverID *uint64   `gorm:"index" json:"current_approver_id"`
+	DecisionComment   *string   `gorm:"-" json:"decision_comment,omitempty"`
+	SubmittedAt       time.Time `gorm:"not null" json:"submitted_at"`
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
+}
+
+type AttendanceCorrection struct {
+	ID                uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	EmployeeID        uint64     `gorm:"not null;index" json:"employee_id"`
+	Employee          *Employee  `gorm:"foreignKey:EmployeeID" json:"employee,omitempty"`
+	AttendanceDate    time.Time  `gorm:"type:date;not null" json:"attendance_date"`
+	RequestedClockIn  time.Time  `gorm:"not null" json:"requested_clock_in"`
+	RequestedClockOut *time.Time `json:"requested_clock_out"`
+	Reason            string     `gorm:"type:text;not null" json:"reason"`
+	Status            string     `gorm:"type:enum('pending_manager','pending_hr','approved','rejected','cancelled');not null;default:'pending_manager'" json:"status"`
+	CurrentApproverID *uint64    `gorm:"index" json:"current_approver_id"`
+	DecisionComment   *string    `gorm:"-" json:"decision_comment,omitempty"`
+	SubmittedAt       time.Time  `gorm:"not null" json:"submitted_at"`
+	CreatedAt         time.Time  `json:"created_at"`
+	UpdatedAt         time.Time  `json:"updated_at"`
+}
+
+type Announcement struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	Title       string    `gorm:"size:180;not null" json:"title"`
+	Content     string    `gorm:"type:text;not null" json:"content"`
+	Category    string    `gorm:"type:enum('general','policy','holiday','payroll');not null;default:'general'" json:"category"`
+	IsPinned    bool      `gorm:"not null;default:false" json:"is_pinned"`
+	PublishedAt time.Time `gorm:"not null" json:"published_at"`
+	CreatedBy   *uint64   `json:"created_by"`
+	CreatedAt   time.Time `json:"created_at"`
+	UpdatedAt   time.Time `json:"updated_at"`
+}
+
+type Holiday struct {
+	ID          uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	HolidayDate time.Time `gorm:"type:date;uniqueIndex;not null" json:"holiday_date"`
+	Name        string    `gorm:"size:150;not null" json:"name"`
+	IsNational  bool      `gorm:"not null;default:true" json:"is_national"`
+	CreatedAt   time.Time `json:"created_at"`
 }
 
 type AuditLog struct {

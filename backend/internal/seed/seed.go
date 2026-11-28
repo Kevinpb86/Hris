@@ -15,6 +15,9 @@ func Run(db *gorm.DB) error {
 	if err := ensureDefaultOfficeLocation(db); err != nil {
 		return err
 	}
+	if err := ensureESSSeedData(db); err != nil {
+		return err
+	}
 
 	var empCount int64
 	if err := db.Model(&model.Employee{}).Count(&empCount).Error; err != nil {
@@ -313,4 +316,91 @@ func ensureDefaultOfficeLocation(db *gorm.DB) error {
 		IsActive:        true,
 	}
 	return db.Create(&office).Error
+}
+
+func ensureESSSeedData(db *gorm.DB) error {
+	// Seed Indonesian holidays if empty.
+	var holCount int64
+	if err := db.Model(&model.Holiday{}).Count(&holCount).Error; err == nil && holCount == 0 {
+		holidays := []model.Holiday{
+			{HolidayDate: time.Date(2026, 1, 1, 0, 0, 0, 0, time.Local), Name: "Tahun Baru Masehi", IsNational: true},
+			{HolidayDate: time.Date(2026, 3, 20, 0, 0, 0, 0, time.Local), Name: "Hari Raya Idul Fitri 1447 H", IsNational: true},
+			{HolidayDate: time.Date(2026, 5, 1, 0, 0, 0, 0, time.Local), Name: "Hari Buruh Internasional", IsNational: true},
+			{HolidayDate: time.Date(2026, 8, 17, 0, 0, 0, 0, time.Local), Name: "Hari Kemerdekaan RI", IsNational: true},
+			{HolidayDate: time.Date(2026, 12, 25, 0, 0, 0, 0, time.Local), Name: "Hari Raya Natal", IsNational: true},
+		}
+		if err := db.Create(&holidays).Error; err != nil {
+			return err
+		}
+	}
+
+	// Seed HR announcements if empty.
+	var annCount int64
+	if err := db.Model(&model.Announcement{}).Count(&annCount).Error; err == nil && annCount == 0 {
+		now := time.Now()
+		announcements := []model.Announcement{
+			{
+				Title:       "Pemberlakuan Absensi GPS & Selfie Check-In",
+				Content:     "Seluruh karyawan diharapkan melakukan Clock-In melalui portal web atau aplikasi HRIS Mobile dengan GPS aktif dalam radius 200 meter dari Kantor Pusat.",
+				Category:    "policy",
+				IsPinned:    true,
+				PublishedAt: now.Add(-24 * time.Hour),
+			},
+			{
+				Title:       "Jadwal Cut-Off Payroll & Pengajuan Lembur Bulanan",
+				Content:     "Pengajuan cuti, koreksi absensi, dan lembur bulan berjalan paling lambat disetujui pada tanggal 22 setiap bulan agar masuk ke periode penggajian tanggal 25.",
+				Category:    "payroll",
+				IsPinned:    false,
+				PublishedAt: now.Add(-2 * time.Hour),
+			},
+		}
+		if err := db.Create(&announcements).Error; err != nil {
+			return err
+		}
+	}
+
+	// Enrich seeded employees with realistic Bank / BPJS / NPWP / Phone fields when blank.
+	var emps []model.Employee
+	if err := db.Where("bank_name IS NULL").Find(&emps).Error; err == nil {
+		for idx, emp := range emps {
+			bank := "BCA"
+			acct := fmt.Sprintf("5220%06d", 100400+idx)
+			npwp := fmt.Sprintf("09.254.294.%d-017.000", idx+1)
+			bpjsKes := fmt.Sprintf("00014829%05d", idx+10)
+			bpjsTK := fmt.Sprintf("23019482%05d", idx+20)
+			phone := fmt.Sprintf("0812-8800-%04d", 1010+idx)
+			_ = db.Model(&emp).Updates(map[string]interface{}{
+				"phone":                   phone,
+				"bank_name":               bank,
+				"bank_account_number":     acct,
+				"npwp":                    npwp,
+				"bpjs_kesehatan_no":       bpjsKes,
+				"bpjs_ketenagakerjaan_no": bpjsTK,
+			}).Error
+		}
+	}
+
+	// Ensure seeded payroll rows also have breakdown items for My Payslip view.
+	var itemCount int64
+	if err := db.Model(&model.PayrollItem{}).Count(&itemCount).Error; err == nil && itemCount == 0 {
+		var prs []model.Payroll
+		if err := db.Find(&prs).Error; err == nil {
+			for _, pr := range prs {
+				items := []model.PayrollItem{
+					{PayrollID: pr.ID, ComponentName: "Gaji Pokok", ComponentType: "earning", Amount: pr.BaseSalary},
+					{PayrollID: pr.ID, ComponentName: "Tunjangan Tetap (Transport, Makan, Komunikasi)", ComponentType: "earning", Amount: pr.TotalAllowances},
+				}
+				if pr.OvertimePay > 0 {
+					items = append(items, model.PayrollItem{PayrollID: pr.ID, ComponentName: "Uang Lembur", ComponentType: "earning", Amount: pr.OvertimePay})
+				}
+				items = append(items,
+					model.PayrollItem{PayrollID: pr.ID, ComponentName: "BPJS Kesehatan & JHT (Karyawan)", ComponentType: "deduction", Amount: pr.BPJSDeduction},
+					model.PayrollItem{PayrollID: pr.ID, ComponentName: "Estimasi PPh 21", ComponentType: "deduction", Amount: pr.TaxPPh21},
+				)
+				_ = db.Create(&items).Error
+			}
+		}
+	}
+
+	return nil
 }

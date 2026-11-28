@@ -3,12 +3,14 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 	"hris-backend/internal/model"
+	"hris-backend/internal/service"
 )
 
 type ApprovalHandler struct {
@@ -67,6 +69,36 @@ func (h *ApprovalHandler) List(c *gin.Context) {
 					}
 				}
 				item.SummaryInfo = lr.StartDate.Format("02 Jan 2006") + " - " + lr.EndDate.Format("02 Jan 2006")
+			}
+		case "overtime":
+			var ot model.OvertimeRequest
+			if err := h.db.Preload("Employee").Preload("Employee.Department").
+				First(&ot, ap.EntityID).Error; err == nil {
+				item.Title = fmt.Sprintf("Lembur (%d menit)", ot.DurationMinutes)
+				if ot.Employee != nil {
+					item.Requester = ot.Employee.FullName
+					if ot.Employee.Department != nil {
+						item.Department = ot.Employee.Department.Name
+					}
+				}
+				item.SummaryInfo = ot.OvertimeDate.Format("02 Jan 2006") + " · " + ot.StartTime[:5] + " - " + ot.EndTime[:5]
+			}
+		case "attendance_correction":
+			var ac model.AttendanceCorrection
+			if err := h.db.Preload("Employee").Preload("Employee.Department").
+				First(&ac, ap.EntityID).Error; err == nil {
+				item.Title = "Koreksi Absensi"
+				if ac.Employee != nil {
+					item.Requester = ac.Employee.FullName
+					if ac.Employee.Department != nil {
+						item.Department = ac.Employee.Department.Name
+					}
+				}
+				outStr := "--:--"
+				if ac.RequestedClockOut != nil {
+					outStr = ac.RequestedClockOut.Format("15:04")
+				}
+				item.SummaryInfo = ac.AttendanceDate.Format("02 Jan 2006") + " · " + ac.RequestedClockIn.Format("15:04") + " - " + outStr
 			}
 		case "payroll_period":
 			var pp model.PayrollPeriod
@@ -144,6 +176,14 @@ func (h *ApprovalHandler) Decide(c *gin.Context) {
 			if err := h.handleLeaveDecision(tx, &ap, newStatus); err != nil {
 				return err
 			}
+		case "overtime":
+			if err := h.handleOvertimeDecision(tx, &ap, newStatus); err != nil {
+				return err
+			}
+		case "attendance_correction":
+			if err := h.handleCorrectionDecision(tx, &ap, newStatus); err != nil {
+				return err
+			}
 		case "payroll_period":
 			if err := h.handlePayrollDecision(tx, &ap, newStatus); err != nil {
 				return err
@@ -185,7 +225,6 @@ func (h *ApprovalHandler) handleLeaveDecision(tx *gorm.DB, ap *model.Approval, n
 		return tx.Save(&lr).Error
 	}
 
-	// Step 1 (Manager) -> Advance to Step 2 (HR Admin)
 	if ap.ApproverRole == "manager" && ap.StepOrder == 1 {
 		lr.Status = "pending_hr"
 		lr.CurrentApproverID = nil
@@ -202,7 +241,6 @@ func (h *ApprovalHandler) handleLeaveDecision(tx *gorm.DB, ap *model.Approval, n
 		return tx.Create(&nextStep).Error
 	}
 
-	// Final approval by HR Admin -> deduct leave balance atomically
 	var bal model.LeaveBalance
 	if err := tx.Where("employee_id = ? AND leave_type_id = ? AND year = ?",
 		lr.EmployeeID, lr.LeaveTypeID, lr.StartDate.Year()).First(&bal).Error; err == nil {
@@ -219,6 +257,125 @@ func (h *ApprovalHandler) handleLeaveDecision(tx *gorm.DB, ap *model.Approval, n
 	lr.Status = "approved"
 	lr.CurrentApproverID = nil
 	return tx.Save(&lr).Error
+}
+
+func (h *ApprovalHandler) handleOvertimeDecision(tx *gorm.DB, ap *model.Approval, newStatus string) error {
+	var ot model.OvertimeRequest
+	if err := tx.First(&ot, ap.EntityID).Error; err != nil {
+		return err
+	}
+
+	if newStatus == "rejected" {
+		ot.Status = "rejected"
+		ot.CurrentApproverID = nil
+		return tx.Save(&ot).Error
+	}
+
+	if ap.ApproverRole == "manager" && ap.StepOrder == 1 {
+		ot.Status = "pending_hr"
+		ot.CurrentApproverID = nil
+		if err := tx.Save(&ot).Error; err != nil {
+			return err
+		}
+		return tx.Create(&model.Approval{
+			EntityType:   "overtime",
+			EntityID:     ot.ID,
+			StepOrder:    2,
+			ApproverRole: "hr_admin",
+			Status:       "pending",
+		}).Error
+	}
+
+	ot.Status = "approved"
+	ot.CurrentApproverID = nil
+	if err := tx.Save(&ot).Error; err != nil {
+		return err
+	}
+
+	// Accumulate approved overtime on that day's attendance row if present.
+	var att model.Attendance
+	if err := tx.Where("employee_id = ? AND attendance_date = ?", ot.EmployeeID, ot.OvertimeDate.Format("2006-01-02")).First(&att).Error; err == nil {
+		att.OvertimeMinutes += ot.DurationMinutes
+		_ = tx.Save(&att).Error
+	}
+	return nil
+}
+
+func (h *ApprovalHandler) handleCorrectionDecision(tx *gorm.DB, ap *model.Approval, newStatus string) error {
+	var ac model.AttendanceCorrection
+	if err := tx.First(&ac, ap.EntityID).Error; err != nil {
+		return err
+	}
+
+	if newStatus == "rejected" {
+		ac.Status = "rejected"
+		ac.CurrentApproverID = nil
+		return tx.Save(&ac).Error
+	}
+
+	if ap.ApproverRole == "manager" && ap.StepOrder == 1 {
+		ac.Status = "pending_hr"
+		ac.CurrentApproverID = nil
+		if err := tx.Save(&ac).Error; err != nil {
+			return err
+		}
+		return tx.Create(&model.Approval{
+			EntityType:   "attendance_correction",
+			EntityID:     ac.ID,
+			StepOrder:    2,
+			ApproverRole: "hr_admin",
+			Status:       "pending",
+		}).Error
+	}
+
+	ac.Status = "approved"
+	ac.CurrentApproverID = nil
+	if err := tx.Save(&ac).Error; err != nil {
+		return err
+	}
+
+	// Apply attendance correction to attendances table atomically.
+	var shift model.Shift
+	if err := tx.Where("is_default = ?", true).First(&shift).Error; err != nil {
+		_ = tx.First(&shift).Error
+	}
+
+	status, _, err := service.EvaluateAttendanceStatus(ac.RequestedClockIn, shift.StartTime, shift.LateToleranceMinutes)
+	if err != nil {
+		status = "present"
+	}
+
+	var workMin, otMin int
+	if ac.RequestedClockOut != nil {
+		workMin, otMin = service.CalculateWorkAndOvertime(ac.RequestedClockIn, *ac.RequestedClockOut, 480)
+	}
+
+	dateStr := ac.AttendanceDate.Format("2006-01-02")
+	var att model.Attendance
+	if err := tx.Where("employee_id = ? AND attendance_date = ?", ac.EmployeeID, dateStr).First(&att).Error; err == nil {
+		att.ClockIn = &ac.RequestedClockIn
+		att.ClockOut = ac.RequestedClockOut
+		att.Status = status
+		att.WorkMinutes = workMin
+		att.OvertimeMinutes = otMin
+		note := "Koreksi absensi disetujui"
+		att.Notes = &note
+		return tx.Save(&att).Error
+	}
+
+	note := "Koreksi absensi disetujui"
+	newAtt := model.Attendance{
+		EmployeeID:      ac.EmployeeID,
+		ShiftID:         shift.ID,
+		AttendanceDate:  ac.AttendanceDate,
+		ClockIn:         &ac.RequestedClockIn,
+		ClockOut:        ac.RequestedClockOut,
+		Status:          status,
+		WorkMinutes:     workMin,
+		OvertimeMinutes: otMin,
+		Notes:           &note,
+	}
+	return tx.Create(&newAtt).Error
 }
 
 func (h *ApprovalHandler) handlePayrollDecision(tx *gorm.DB, ap *model.Approval, newStatus string) error {

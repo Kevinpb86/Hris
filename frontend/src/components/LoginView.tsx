@@ -18,7 +18,7 @@ const DEMO_ACCOUNTS = [
   {
     label: 'Employee',
     email: 'employee@hris.local',
-    desc: 'Absensi GPS (Clock-in/out) & pengajuan cuti pribadi',
+    desc: 'Absensi GPS + selfie, lembur, cuti, slip gaji pribadi & profil',
   },
 ];
 

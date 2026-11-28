@@ -97,3 +97,82 @@ func (h *AuthHandler) Me(c *gin.Context) {
 		"leave_balances": balances,
 	})
 }
+
+type updateProfileRequest struct {
+	Phone *string `json:"phone"`
+}
+
+func (h *AuthHandler) UpdateProfile(c *gin.Context) {
+	empID, ok := GetEmployeeID(c)
+	if !ok {
+		Fail(c, http.StatusBadRequest, "employee profile not linked to this account")
+		return
+	}
+	var req updateProfileRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+
+	var emp model.Employee
+	if err := h.db.First(&emp, empID).Error; err != nil {
+		Fail(c, http.StatusNotFound, "employee not found")
+		return
+	}
+	emp.Phone = req.Phone
+	if err := h.db.Save(&emp).Error; err != nil {
+		Fail(c, http.StatusInternalServerError, "failed to update profile")
+		return
+	}
+	_ = h.db.Preload("Department").Preload("Position").Preload("Manager").First(&emp, emp.ID).Error
+	OK(c, "profile updated", emp)
+}
+
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required"`
+	NewPassword     string `json:"new_password" binding:"required,min=8"`
+}
+
+func (h *AuthHandler) ChangePassword(c *gin.Context) {
+	userID, ok := GetUserID(c)
+	if !ok {
+		Fail(c, http.StatusUnauthorized, "unauthorized")
+		return
+	}
+	var req changePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		Fail(c, http.StatusBadRequest, "password baru minimal 8 karakter")
+		return
+	}
+
+	var user model.User
+	if err := h.db.First(&user, userID).Error; err != nil {
+		Fail(c, http.StatusNotFound, "user not found")
+		return
+	}
+	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.CurrentPassword)); err != nil {
+		Fail(c, http.StatusBadRequest, "password saat ini salah")
+		return
+	}
+
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), bcrypt.DefaultCost)
+	if err != nil {
+		Fail(c, http.StatusInternalServerError, "failed to hash password")
+		return
+	}
+	if err := h.db.Model(&user).Update("password_hash", string(hash)).Error; err != nil {
+		Fail(c, http.StatusInternalServerError, "failed to update password")
+		return
+	}
+
+	ip := c.ClientIP()
+	_ = h.db.Create(&model.AuditLog{
+		ActorUserID: &userID,
+		Action:      "CHANGE_PASSWORD",
+		EntityType:  "user",
+		EntityID:    &userID,
+		IPAddress:   &ip,
+	}).Error
+
+	OK(c, "password changed successfully", gin.H{"updated": true})
+}

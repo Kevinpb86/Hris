@@ -43,6 +43,11 @@ export interface Employee {
   employment_status: 'permanent' | 'contract' | 'probation' | 'intern' | 'resigned';
   join_date: string;
   base_salary: number;
+  bank_name?: string | null;
+  bank_account_number?: string | null;
+  npwp?: string | null;
+  bpjs_kesehatan_no?: string | null;
+  bpjs_ketenagakerjaan_no?: string | null;
 }
 
 export interface Shift {
@@ -82,6 +87,7 @@ export interface Attendance {
   clock_in_lat?: number | null;
   clock_in_lng?: number | null;
   clock_in_distance_meters?: number | null;
+  clock_in_photo_url?: string | null;
   notes?: string | null;
 }
 
@@ -91,6 +97,7 @@ export interface LeaveType {
   name: string;
   default_days_per_year: number;
   is_paid: boolean;
+  requires_attachment: boolean;
 }
 
 export interface LeaveBalance {
@@ -114,13 +121,58 @@ export interface LeaveRequest {
   end_date: string;
   total_days: number;
   reason: string;
+  attachment_url?: string | null;
   status: 'pending_manager' | 'pending_hr' | 'approved' | 'rejected' | 'cancelled';
+  decision_comment?: string | null;
   submitted_at: string;
+}
+
+export interface OvertimeRequest {
+  id: number;
+  employee_id: number;
+  employee?: Employee;
+  overtime_date: string;
+  start_time: string;
+  end_time: string;
+  duration_minutes: number;
+  reason: string;
+  status: 'pending_manager' | 'pending_hr' | 'approved' | 'rejected' | 'cancelled';
+  decision_comment?: string | null;
+  submitted_at: string;
+}
+
+export interface AttendanceCorrection {
+  id: number;
+  employee_id: number;
+  employee?: Employee;
+  attendance_date: string;
+  requested_clock_in: string;
+  requested_clock_out?: string | null;
+  reason: string;
+  status: 'pending_manager' | 'pending_hr' | 'approved' | 'rejected' | 'cancelled';
+  decision_comment?: string | null;
+  submitted_at: string;
+}
+
+export interface Announcement {
+  id: number;
+  title: string;
+  content: string;
+  category: 'general' | 'policy' | 'holiday' | 'payroll';
+  is_pinned: boolean;
+  published_at: string;
+}
+
+export interface Holiday {
+  id: number;
+  holiday_date: string;
+  name: string;
+  is_national: boolean;
 }
 
 export interface EnrichedApproval {
   id: number;
-  entity_type: 'leave_request' | 'payroll_period' | 'overtime';
+  entity_type: 'leave_request' | 'payroll_period' | 'overtime' | 'attendance_correction';
   entity_id: number;
   step_order: number;
   approver_role: 'manager' | 'hr_admin';
@@ -159,6 +211,7 @@ export interface PayrollItem {
 export interface Payroll {
   id: number;
   payroll_period_id: number;
+  payroll_period?: PayrollPeriodSummary;
   employee_id: number;
   employee?: Employee;
   base_salary: number;
