@@ -30,6 +30,29 @@ class HomeShell extends StatefulWidget {
 class _HomeShellState extends State<HomeShell> {
   int _tabIndex = 0;
 
+  static const _tabs = [
+    _NavItem(
+      icon: Icons.access_time_outlined,
+      activeIcon: Icons.access_time_filled,
+      label: 'Absensi',
+    ),
+    _NavItem(
+      icon: Icons.flight_takeoff_outlined,
+      activeIcon: Icons.flight_takeoff_rounded,
+      label: 'Cuti',
+    ),
+    _NavItem(
+      icon: Icons.receipt_long_outlined,
+      activeIcon: Icons.receipt_long_rounded,
+      label: 'Slip Gaji',
+    ),
+    _NavItem(
+      icon: Icons.person_outline_rounded,
+      activeIcon: Icons.person_rounded,
+      label: 'Profil',
+    ),
+  ];
+
   String _initials(String name) {
     final parts = name.trim().split(RegExp(r'\s+'));
     if (parts.isEmpty || parts.first.isEmpty) return 'HR';
@@ -41,7 +64,11 @@ class _HomeShellState extends State<HomeShell> {
     final yes = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text('Keluar Akun?'),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
+        title: const Text(
+          'Keluar Akun?',
+          style: TextStyle(fontWeight: FontWeight.w800),
+        ),
         content: const Text(
           'Anda perlu masuk kembali untuk melakukan absensi dan pengajuan cuti.',
         ),
@@ -73,11 +100,18 @@ class _HomeShellState extends State<HomeShell> {
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(70),
+        preferredSize: const Size.fromHeight(76),
         child: Container(
           decoration: const BoxDecoration(
             color: AppColors.surface,
             border: Border(bottom: BorderSide(color: AppColors.border)),
+            boxShadow: [
+              BoxShadow(
+                color: Color(0x060F172A),
+                blurRadius: 10,
+                offset: Offset(0, 4),
+              ),
+            ],
           ),
           child: SafeArea(
             bottom: false,
@@ -88,24 +122,57 @@ class _HomeShellState extends State<HomeShell> {
                   padding: const EdgeInsets.symmetric(horizontal: 16),
                   child: Row(
                     children: [
-                      Container(
-                        width: 42,
-                        height: 42,
-                        decoration: BoxDecoration(
-                          gradient: const LinearGradient(
-                            colors: [AppColors.primary, AppColors.accentBlue],
+                      Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Container(
+                            width: 44,
+                            height: 44,
+                            decoration: BoxDecoration(
+                              gradient: const LinearGradient(
+                                begin: Alignment.topLeft,
+                                end: Alignment.bottomRight,
+                                colors: [
+                                  AppColors.primary,
+                                  AppColors.accentBlue,
+                                ],
+                              ),
+                              borderRadius: BorderRadius.circular(14),
+                              boxShadow: const [
+                                BoxShadow(
+                                  color: Color(0x284F46E5),
+                                  blurRadius: 10,
+                                  offset: Offset(0, 4),
+                                ),
+                              ],
+                            ),
+                            alignment: Alignment.center,
+                            child: Text(
+                              _initials(displayName),
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 15,
+                              ),
+                            ),
                           ),
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        alignment: Alignment.center,
-                        child: Text(
-                          _initials(displayName),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.w800,
-                            fontSize: 15,
+                          Positioned(
+                            right: -2,
+                            bottom: -2,
+                            child: Container(
+                              width: 13,
+                              height: 13,
+                              decoration: BoxDecoration(
+                                color: AppColors.emerald,
+                                shape: BoxShape.circle,
+                                border: Border.all(
+                                  color: Colors.white,
+                                  width: 2,
+                                ),
+                              ),
+                            ),
                           ),
-                        ),
+                        ],
                       ),
                       const SizedBox(width: 12),
                       Expanded(
@@ -118,9 +185,10 @@ class _HomeShellState extends State<HomeShell> {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 15,
-                                fontWeight: FontWeight.w700,
+                                fontSize: 15.5,
+                                fontWeight: FontWeight.w800,
                                 color: AppColors.ink,
+                                letterSpacing: -0.2,
                               ),
                             ),
                             const SizedBox(height: 2),
@@ -130,20 +198,30 @@ class _HomeShellState extends State<HomeShell> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontSize: 11.5,
+                                fontWeight: FontWeight.w500,
                                 color: AppColors.inkMuted,
                               ),
                             ),
                           ],
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Keluar',
-                        onPressed: _confirmLogout,
-                        style: IconButton.styleFrom(
-                          backgroundColor: AppColors.roseSoft,
-                          foregroundColor: AppColors.rose,
+                      const SizedBox(width: 8),
+                      Material(
+                        color: AppColors.roseSoft,
+                        borderRadius: BorderRadius.circular(13),
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(13),
+                          onTap: _confirmLogout,
+                          child: const SizedBox(
+                            width: 40,
+                            height: 40,
+                            child: Icon(
+                              Icons.logout_rounded,
+                              size: 18,
+                              color: AppColors.rose,
+                            ),
+                          ),
                         ),
-                        icon: const Icon(Icons.logout_rounded, size: 19),
                       ),
                     ],
                   ),
@@ -159,10 +237,7 @@ class _HomeShellState extends State<HomeShell> {
           child: IndexedStack(
             index: _tabIndex,
             children: [
-              AttendanceTab(
-                api: widget.api,
-                employeeName: displayName,
-              ),
+              AttendanceTab(api: widget.api, employeeName: displayName),
               LeaveTab(api: widget.api),
               PayslipTab(api: widget.api),
               ProfileTab(
@@ -179,53 +254,104 @@ class _HomeShellState extends State<HomeShell> {
         decoration: const BoxDecoration(
           color: AppColors.surface,
           border: Border(top: BorderSide(color: AppColors.border)),
-        ),
-        child: Center(
-          heightFactor: 1,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 560),
-            child: NavigationBar(
-              selectedIndex: _tabIndex,
-              onDestinationSelected: (idx) => setState(() => _tabIndex = idx),
-              backgroundColor: AppColors.surface,
-              indicatorColor: AppColors.primarySoft,
-              elevation: 0,
-              height: 68,
-              destinations: const [
-                NavigationDestination(
-                  icon: Icon(Icons.access_time_outlined),
-                  selectedIcon: Icon(
-                    Icons.access_time_filled,
-                    color: AppColors.primary,
-                  ),
-                  label: 'Absensi',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.flight_takeoff_outlined),
-                  selectedIcon: Icon(
-                    Icons.flight_takeoff_rounded,
-                    color: AppColors.primary,
-                  ),
-                  label: 'Cuti',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.receipt_long_outlined),
-                  selectedIcon: Icon(
-                    Icons.receipt_long_rounded,
-                    color: AppColors.primary,
-                  ),
-                  label: 'Slip Gaji',
-                ),
-                NavigationDestination(
-                  icon: Icon(Icons.person_outline_rounded),
-                  selectedIcon: Icon(
-                    Icons.person_rounded,
-                    color: AppColors.primary,
-                  ),
-                  label: 'Profil',
-                ),
-              ],
+          boxShadow: [
+            BoxShadow(
+              color: Color(0x0A0F172A),
+              blurRadius: 16,
+              offset: Offset(0, -4),
             ),
+          ],
+        ),
+        child: SafeArea(
+          top: false,
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 8,
+                ),
+                child: Row(
+                  children: [
+                    for (var i = 0; i < _tabs.length; i++)
+                      Expanded(
+                        child: _BottomNavTile(
+                          item: _tabs[i],
+                          selected: _tabIndex == i,
+                          onTap: () => setState(() => _tabIndex = i),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _NavItem {
+  const _NavItem({
+    required this.icon,
+    required this.activeIcon,
+    required this.label,
+  });
+
+  final IconData icon;
+  final IconData activeIcon;
+  final String label;
+}
+
+class _BottomNavTile extends StatelessWidget {
+  const _BottomNavTile({
+    required this.item,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final _NavItem item;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 180),
+          curve: Curves.easeOutCubic,
+          padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 4),
+          decoration: BoxDecoration(
+            color: selected ? AppColors.primarySoft : Colors.transparent,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                selected ? item.activeIcon : item.icon,
+                size: 21,
+                color: selected ? AppColors.primary : AppColors.inkMuted,
+              ),
+              const SizedBox(height: 3),
+              Text(
+                item.label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
+                  color: selected ? AppColors.primaryDark : AppColors.inkMuted,
+                ),
+              ),
+            ],
           ),
         ),
       ),
