@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hris_mobile/config/api_config.dart';
 import 'package:hris_mobile/models/hris_models.dart';
+import 'package:hris_mobile/screens/company_profile_screen.dart';
 import 'package:hris_mobile/screens/home_shell.dart';
 import 'package:hris_mobile/screens/login_screen.dart';
 import 'package:hris_mobile/services/hris_api.dart';
@@ -92,24 +93,89 @@ class _HrisMobileAppState extends State<HrisMobileApp> {
               ),
             )
           : _user == null
-              ? LoginScreen(
-                  api: _api!,
-                  onAuthenticated: (session) {
-                    setState(() {
-                      _user = session.user;
-                      _employee = session.employee;
-                    });
-                  },
-                )
-              : HomeShell(
-                  api: _api!,
-                  user: _user!,
-                  employee: _employee,
-                  onEmployeeUpdated: (updated) {
-                    setState(() => _employee = updated);
-                  },
-                  onLogout: _logout,
-                ),
+          ? _UnauthenticatedFlow(
+              api: _api!,
+              onAuthenticated: (session) {
+                setState(() {
+                  _user = session.user;
+                  _employee = session.employee;
+                });
+              },
+            )
+          : HomeShell(
+              api: _api!,
+              user: _user!,
+              employee: _employee,
+              onEmployeeUpdated: (updated) {
+                setState(() => _employee = updated);
+              },
+              onLogout: _logout,
+            ),
+    );
+  }
+}
+
+class _UnauthenticatedFlow extends StatelessWidget {
+  const _UnauthenticatedFlow({
+    required this.api,
+    required this.onAuthenticated,
+  });
+
+  final HrisApiClient api;
+  final void Function(AuthSession session) onAuthenticated;
+
+  Route<void> _buildLoginRoute() {
+    return PageRouteBuilder<void>(
+      transitionDuration: const Duration(milliseconds: 380),
+      reverseTransitionDuration: const Duration(milliseconds: 320),
+      barrierColor: const Color(0x7A060E24),
+      pageBuilder: (routeContext, animation, secondaryAnimation) => LoginScreen(
+        api: api,
+        onBack: () => Navigator.of(routeContext).pop(),
+        onAuthenticated: onAuthenticated,
+      ),
+      transitionsBuilder: (context, animation, secondaryAnimation, child) {
+        final curved = CurvedAnimation(
+          parent: animation,
+          curve: Curves.easeOutCubic,
+          reverseCurve: Curves.easeInCubic,
+        );
+        return SlideTransition(
+          position: Tween<Offset>(
+            begin: const Offset(0, 1.0),
+            end: Offset.zero,
+          ).animate(curved),
+          child: RepaintBoundary(child: child),
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Navigator(
+      onGenerateRoute: (_) => PageRouteBuilder<void>(
+        pageBuilder: (ctx, animation, secondaryAnimation) =>
+            CompanyProfileScreen(
+              onEmployeeLoginPressed: () {
+                Navigator.of(ctx).push(_buildLoginRoute());
+              },
+            ),
+        transitionsBuilder: (ctx, animation, secondaryAnimation, child) {
+          final secondaryCurved = CurvedAnimation(
+            parent: secondaryAnimation,
+            curve: Curves.easeOutCubic,
+            reverseCurve: Curves.easeInCubic,
+          );
+          return SlideTransition(
+            position: Tween<Offset>(
+              begin: Offset.zero,
+              end: const Offset(0, -0.05),
+            ).animate(secondaryCurved),
+            child: RepaintBoundary(child: child),
+          );
+        },
+      ),
     );
   }
 }

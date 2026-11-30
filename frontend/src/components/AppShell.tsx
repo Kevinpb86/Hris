@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import Image from 'next/image';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import {
-  Building2,
   CalendarClock,
   CheckSquare,
   FileSpreadsheet,
@@ -118,8 +118,14 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       >
         <div className="h-16 px-5 border-b border-slate-200 flex items-center justify-between">
           <Link href={homeHref} className="flex items-center gap-2.5">
-            <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
-              <Building2 className="w-5 h-5" />
+            <div className="relative w-9 h-9 rounded-xl overflow-hidden border border-slate-200 shadow-xs shrink-0 bg-white">
+              <Image
+                src="/images/company-logo.jpg"
+                alt="Logo HRIS"
+                fill
+                sizes="36px"
+                className="object-cover"
+              />
             </div>
             <div>
               <span className="font-bold text-slate-900 tracking-tight block leading-none">
