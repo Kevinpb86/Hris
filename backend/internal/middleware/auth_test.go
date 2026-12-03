@@ -22,6 +22,15 @@ func TestGenerateAndParseToken(t *testing.T) {
 	if claims.UserID != 10 || claims.Role != "hr_admin" || claims.EmployeeID == nil || *claims.EmployeeID != 42 {
 		t.Fatalf("unexpected claims: %+v", claims)
 	}
+
+	sessToken, err := GenerateSessionToken("test-secret", 2, 10, &empID, "hr@company.com", "hr_admin", "sess-abc-123")
+	if err != nil {
+		t.Fatalf("failed to generate session token: %v", err)
+	}
+	sessClaims, err := ParseToken("test-secret", sessToken)
+	if err != nil || sessClaims.SessionID != "sess-abc-123" {
+		t.Fatalf("expected session id sess-abc-123, got %+v err=%v", sessClaims, err)
+	}
 }
 
 func TestAuthAndRoleMiddleware(t *testing.T) {

@@ -48,6 +48,8 @@ export interface Employee {
   npwp?: string | null;
   bpjs_kesehatan_no?: string | null;
   bpjs_ketenagakerjaan_no?: string | null;
+  avatar_url?: string | null;
+  updated_at?: string;
 }
 
 export interface Shift {

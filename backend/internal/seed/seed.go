@@ -12,6 +12,17 @@ import (
 
 // Run populates realistic HRIS demo data idempotently when the database has no employees yet.
 func Run(db *gorm.DB) error {
+	if err := db.AutoMigrate(
+		&model.CompanyProfile{},
+		&model.UserSession{},
+		&model.Notification{},
+		&model.DeviceToken{},
+	); err != nil {
+		return err
+	}
+	if err := ensureDefaultCompanyProfile(db); err != nil {
+		return err
+	}
 	if err := ensureDefaultOfficeLocation(db); err != nil {
 		return err
 	}
@@ -24,7 +35,7 @@ func Run(db *gorm.DB) error {
 		return err
 	}
 	if empCount > 0 {
-		return nil
+		return ensureAdditionalLeaveTypesAndBalances(db)
 	}
 
 	return db.Transaction(func(tx *gorm.DB) error {
@@ -73,6 +84,7 @@ func Run(db *gorm.DB) error {
 			{Code: "ANNUAL", Name: "Cuti Tahunan", DefaultDaysPerYear: 12, IsPaid: true, RequiresAttachment: false},
 			{Code: "SICK", Name: "Cuti Sakit", DefaultDaysPerYear: 14, IsPaid: true, RequiresAttachment: true},
 			{Code: "MARRIAGE", Name: "Cuti Menikah", DefaultDaysPerYear: 3, IsPaid: true, RequiresAttachment: false},
+			{Code: "IMPORTANT", Name: "Cuti Penting", DefaultDaysPerYear: 3, IsPaid: true, RequiresAttachment: false},
 		}
 		if err := tx.Create(&leaveTypes).Error; err != nil {
 			return err
@@ -296,6 +308,25 @@ func Run(db *gorm.DB) error {
 	})
 }
 
+func ensureDefaultCompanyProfile(db *gorm.DB) error {
+	var count int64
+	if err := db.Model(&model.CompanyProfile{}).Count(&count).Error; err != nil {
+		return err
+	}
+	if count > 0 {
+		return nil
+	}
+
+	cp := model.CompanyProfile{
+		CompanyName:    "PT Nusantara Digital Teknologi",
+		Tagline:        "Semua urusan kerja, dalam satu genggaman.",
+		Description:    "PT Nusantara Digital Teknologi adalah perusahaan solusi teknologi enterprise yang menghadirkan ekosistem kerja modern, transparan, dan terintegrasi bagi seluruh karyawan melalui Employee Self-Service.",
+		Address:        "Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan",
+		WorkHoursLabel: "08-17",
+	}
+	return db.Create(&cp).Error
+}
+
 func ensureDefaultOfficeLocation(db *gorm.DB) error {
 	var count int64
 	if err := db.Model(&model.OfficeLocation{}).Count(&count).Error; err != nil {
@@ -403,4 +434,59 @@ func ensureESSSeedData(db *gorm.DB) error {
 	}
 
 	return nil
+}
+
+func ensureAdditionalLeaveTypesAndBalances(db *gorm.DB) error {
+	extraTypes := []model.LeaveType{
+		{
+			Code:               "IMPORTANT",
+			Name:               "Cuti Penting",
+			DefaultDaysPerYear: 3,
+			IsPaid:             true,
+			RequiresAttachment: false,
+		},
+	}
+
+	year := uint16(time.Now().Year())
+	var employees []model.Employee
+	if err := db.Select("id").Find(&employees).Error; err != nil {
+		return err
+	}
+
+	return db.Transaction(func(tx *gorm.DB) error {
+		for _, spec := range extraTypes {
+			var lt model.LeaveType
+			if err := tx.Where("code = ?", spec.Code).First(&lt).Error; err != nil {
+				if err != gorm.ErrRecordNotFound {
+					return err
+				}
+				lt = spec
+				if err := tx.Create(&lt).Error; err != nil {
+					return err
+				}
+			}
+			for _, emp := range employees {
+				var count int64
+				if err := tx.Model(&model.LeaveBalance{}).
+					Where("employee_id = ? AND leave_type_id = ? AND year = ?", emp.ID, lt.ID, year).
+					Count(&count).Error; err != nil {
+					return err
+				}
+				if count == 0 {
+					bal := model.LeaveBalance{
+						EmployeeID:    emp.ID,
+						LeaveTypeID:   lt.ID,
+						Year:          year,
+						AllocatedDays: lt.DefaultDaysPerYear,
+						UsedDays:      0,
+						RemainingDays: lt.DefaultDaysPerYear,
+					}
+					if err := tx.Create(&bal).Error; err != nil {
+						return err
+					}
+				}
+			}
+		}
+		return nil
+	})
 }

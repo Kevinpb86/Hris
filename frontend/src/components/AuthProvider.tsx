@@ -99,6 +99,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(() => {
+    if (typeof window !== 'undefined' && localStorage.getItem(TOKEN_STORAGE_KEY)) {
+      void authApi.logout().catch(() => {});
+    }
     localStorage.removeItem(TOKEN_STORAGE_KEY);
     setUser(null);
     setEmployee(null);

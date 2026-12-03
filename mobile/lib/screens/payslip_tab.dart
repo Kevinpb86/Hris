@@ -1,7 +1,10 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:hris_mobile/models/hris_models.dart';
 import 'package:hris_mobile/services/hris_api.dart';
+import 'package:hris_mobile/services/pdf_saver.dart';
 import 'package:hris_mobile/theme/app_theme.dart';
 
 enum _PayslipStatusFilter { all, paid, approved }
@@ -11,10 +14,12 @@ class PayslipTab extends StatefulWidget {
     super.key,
     required this.api,
     this.employee,
+    this.pdfSaver,
   });
 
   final HrisApiClient api;
   final EmployeeProfile? employee;
+  final Future<String> Function(Uint8List bytes, String filename)? pdfSaver;
 
   @override
   State<PayslipTab> createState() => _PayslipTabState();
@@ -166,6 +171,9 @@ class _PayslipTabState extends State<PayslipTab> {
     final deductions = slip.items
         .where((i) => i.componentType == 'deduction')
         .toList();
+    var downloadingPdf = false;
+    String? pdfMessage;
+    var pdfIsError = false;
 
     showModalBottomSheet<void>(
       context: context,
@@ -180,9 +188,10 @@ class _PayslipTabState extends State<PayslipTab> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (sheetCtx) => SafeArea(
-        top: false,
-        child: Padding(
+      builder: (sheetCtx) => StatefulBuilder(
+        builder: (modalCtx, setModalState) => SafeArea(
+          top: false,
+          child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 22),
           child: SingleChildScrollView(
             physics: const BouncingScrollPhysics(),
@@ -439,6 +448,81 @@ class _PayslipTabState extends State<PayslipTab> {
 
                 const SizedBox(height: 14),
 
+                if (pdfMessage != null) ...[
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 10,
+                    ),
+                    margin: const EdgeInsets.only(bottom: 10),
+                    decoration: BoxDecoration(
+                      color: pdfIsError
+                          ? AppColors.roseSoft
+                          : AppColors.emeraldSoft,
+                      borderRadius: BorderRadius.circular(12),
+                      border: Border.all(
+                        color: pdfIsError
+                            ? const Color(0xFFFECDD3)
+                            : const Color(0xFFA7F3D0),
+                      ),
+                    ),
+                    child: Text(
+                      pdfMessage!,
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: pdfIsError ? AppColors.rose : AppColors.emerald,
+                      ),
+                    ),
+                  ),
+                ],
+
+                GradientActionButton(
+                  label: downloadingPdf
+                      ? 'Menyiapkan PDF...'
+                      : 'Unduh PDF Slip Gaji',
+                  icon: Icons.picture_as_pdf_rounded,
+                  loading: downloadingPdf,
+                  onPressed: downloadingPdf
+                      ? null
+                      : () async {
+                          setModalState(() {
+                            downloadingPdf = true;
+                            pdfMessage = null;
+                            pdfIsError = false;
+                          });
+                          try {
+                            final bytes =
+                                await widget.api.getPayslipPdfBytes(slip.id);
+                            final safePeriod = slip.periodName
+                                .toLowerCase()
+                                .replaceAll(RegExp(r'[^a-z0-9]+'), '-');
+                            final saver = widget.pdfSaver ?? savePdfBytes;
+                            final savedMsg = await saver(
+                              bytes,
+                              'slip-gaji-$safePeriod.pdf',
+                            );
+                            if (!modalCtx.mounted) return;
+                            setModalState(() {
+                              pdfIsError = false;
+                              pdfMessage = 'Slip gaji PDF siap: $savedMsg';
+                            });
+                          } catch (err) {
+                            if (!modalCtx.mounted) return;
+                            setModalState(() {
+                              pdfIsError = true;
+                              pdfMessage = err.toString();
+                            });
+                          } finally {
+                            if (modalCtx.mounted) {
+                              setModalState(() => downloadingPdf = false);
+                            }
+                          }
+                        },
+                ),
+
+                const SizedBox(height: 8),
+
                 // Close Button
                 FilledButton(
                   onPressed: () => Navigator.of(sheetCtx).pop(),
@@ -462,6 +546,7 @@ class _PayslipTabState extends State<PayslipTab> {
           ),
         ),
       ),
+    ),
     );
   }
 

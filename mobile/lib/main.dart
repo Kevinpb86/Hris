@@ -22,6 +22,7 @@ class _HrisMobileAppState extends State<HrisMobileApp> {
   HrisApiClient? _api;
   UserProfile? _user;
   EmployeeProfile? _employee;
+  ShiftInfo? _defaultShift;
   bool _bootstrapping = true;
 
   @override
@@ -37,11 +38,13 @@ class _HrisMobileAppState extends State<HrisMobileApp> {
 
     UserProfile? user;
     EmployeeProfile? emp;
+    ShiftInfo? shift;
     if (token != null && token.isNotEmpty) {
       try {
         final me = await client.getMe();
         user = me.user;
         emp = me.employee;
+        shift = me.defaultShift;
       } catch (_) {
         await ApiConfig.clearToken();
         client.token = null;
@@ -53,17 +56,23 @@ class _HrisMobileAppState extends State<HrisMobileApp> {
       _api = client;
       _user = user;
       _employee = emp;
+      _defaultShift = shift;
       _bootstrapping = false;
     });
   }
 
   Future<void> _logout() async {
+    final api = _api;
+    if (api != null && api.token != null && api.token!.isNotEmpty) {
+      await api.logout().catchError((_) {});
+    }
     await ApiConfig.clearToken();
-    _api?.token = null;
+    api?.token = null;
     if (!mounted) return;
     setState(() {
       _user = null;
       _employee = null;
+      _defaultShift = null;
     });
   }
 
@@ -99,6 +108,7 @@ class _HrisMobileAppState extends State<HrisMobileApp> {
                 setState(() {
                   _user = session.user;
                   _employee = session.employee;
+                  _defaultShift = session.defaultShift;
                 });
               },
             )
@@ -106,8 +116,14 @@ class _HrisMobileAppState extends State<HrisMobileApp> {
               api: _api!,
               user: _user!,
               employee: _employee,
+              defaultShift: _defaultShift,
               onEmployeeUpdated: (updated) {
-                setState(() => _employee = updated);
+                setState(() {
+                  _employee = updated;
+                  if (_user != null && updated.email.isNotEmpty) {
+                    _user = _user!.copyWith(email: updated.email);
+                  }
+                });
               },
               onLogout: _logout,
             ),
@@ -157,6 +173,7 @@ class _UnauthenticatedFlow extends StatelessWidget {
       onGenerateRoute: (_) => PageRouteBuilder<void>(
         pageBuilder: (ctx, animation, secondaryAnimation) =>
             CompanyProfileScreen(
+              api: api,
               onEmployeeLoginPressed: () {
                 Navigator.of(ctx).push(_buildLoginRoute());
               },

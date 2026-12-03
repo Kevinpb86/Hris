@@ -222,7 +222,11 @@ func (h *ApprovalHandler) handleLeaveDecision(tx *gorm.DB, ap *model.Approval, n
 	if newStatus == "rejected" {
 		lr.Status = "rejected"
 		lr.CurrentApproverID = nil
-		return tx.Save(&lr).Error
+		if err := tx.Save(&lr).Error; err != nil {
+			return err
+		}
+		notifyEmployeeUser(tx, lr.EmployeeID, "Pengajuan Cuti Ditolak", "Pengajuan cuti tanggal "+lr.StartDate.Format("02 Jan 2006")+" ditolak.", "approval", "leave_request", lr.ID)
+		return nil
 	}
 
 	if ap.ApproverRole == "manager" && ap.StepOrder == 1 {
@@ -256,7 +260,11 @@ func (h *ApprovalHandler) handleLeaveDecision(tx *gorm.DB, ap *model.Approval, n
 
 	lr.Status = "approved"
 	lr.CurrentApproverID = nil
-	return tx.Save(&lr).Error
+	if err := tx.Save(&lr).Error; err != nil {
+		return err
+	}
+	notifyEmployeeUser(tx, lr.EmployeeID, "Pengajuan Cuti Disetujui", "Pengajuan cuti tanggal "+lr.StartDate.Format("02 Jan 2006")+" telah disetujui.", "approval", "leave_request", lr.ID)
+	return nil
 }
 
 func (h *ApprovalHandler) handleOvertimeDecision(tx *gorm.DB, ap *model.Approval, newStatus string) error {
@@ -268,7 +276,11 @@ func (h *ApprovalHandler) handleOvertimeDecision(tx *gorm.DB, ap *model.Approval
 	if newStatus == "rejected" {
 		ot.Status = "rejected"
 		ot.CurrentApproverID = nil
-		return tx.Save(&ot).Error
+		if err := tx.Save(&ot).Error; err != nil {
+			return err
+		}
+		notifyEmployeeUser(tx, ot.EmployeeID, "Pengajuan Lembur Ditolak", "Pengajuan lembur tanggal "+ot.OvertimeDate.Format("02 Jan 2006")+" ditolak.", "approval", "overtime", ot.ID)
+		return nil
 	}
 
 	if ap.ApproverRole == "manager" && ap.StepOrder == 1 {
@@ -298,6 +310,7 @@ func (h *ApprovalHandler) handleOvertimeDecision(tx *gorm.DB, ap *model.Approval
 		att.OvertimeMinutes += ot.DurationMinutes
 		_ = tx.Save(&att).Error
 	}
+	notifyEmployeeUser(tx, ot.EmployeeID, "Pengajuan Lembur Disetujui", "Pengajuan lembur tanggal "+ot.OvertimeDate.Format("02 Jan 2006")+" telah disetujui.", "approval", "overtime", ot.ID)
 	return nil
 }
 
@@ -310,7 +323,11 @@ func (h *ApprovalHandler) handleCorrectionDecision(tx *gorm.DB, ap *model.Approv
 	if newStatus == "rejected" {
 		ac.Status = "rejected"
 		ac.CurrentApproverID = nil
-		return tx.Save(&ac).Error
+		if err := tx.Save(&ac).Error; err != nil {
+			return err
+		}
+		notifyEmployeeUser(tx, ac.EmployeeID, "Koreksi Absensi Ditolak", "Pengajuan koreksi absensi tanggal "+ac.AttendanceDate.Format("02 Jan 2006")+" ditolak.", "approval", "attendance_correction", ac.ID)
+		return nil
 	}
 
 	if ap.ApproverRole == "manager" && ap.StepOrder == 1 {
@@ -360,7 +377,11 @@ func (h *ApprovalHandler) handleCorrectionDecision(tx *gorm.DB, ap *model.Approv
 		att.OvertimeMinutes = otMin
 		note := "Koreksi absensi disetujui"
 		att.Notes = &note
-		return tx.Save(&att).Error
+		if err := tx.Save(&att).Error; err != nil {
+			return err
+		}
+		notifyEmployeeUser(tx, ac.EmployeeID, "Koreksi Absensi Disetujui", "Koreksi absensi tanggal "+ac.AttendanceDate.Format("02 Jan 2006")+" telah diterapkan.", "approval", "attendance_correction", ac.ID)
+		return nil
 	}
 
 	note := "Koreksi absensi disetujui"
@@ -375,7 +396,11 @@ func (h *ApprovalHandler) handleCorrectionDecision(tx *gorm.DB, ap *model.Approv
 		OvertimeMinutes: otMin,
 		Notes:           &note,
 	}
-	return tx.Create(&newAtt).Error
+	if err := tx.Create(&newAtt).Error; err != nil {
+		return err
+	}
+	notifyEmployeeUser(tx, ac.EmployeeID, "Koreksi Absensi Disetujui", "Koreksi absensi tanggal "+ac.AttendanceDate.Format("02 Jan 2006")+" telah diterapkan.", "approval", "attendance_correction", ac.ID)
+	return nil
 }
 
 func (h *ApprovalHandler) handlePayrollDecision(tx *gorm.DB, ap *model.Approval, newStatus string) error {

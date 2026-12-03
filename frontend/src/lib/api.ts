@@ -80,16 +80,32 @@ export const authApi = {
   login: (email: string, password: string) =>
     apiFetch<{ token: string; user: User; employee: Employee | null }>('/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password }),
+      body: JSON.stringify({ email, password, device_name: 'HRIS Web Portal' }),
     }),
   me: () =>
     apiFetch<{ user: User; employee: Employee | null; leave_balances: LeaveBalance[] }>(
       '/auth/me'
     ),
-  updateProfile: (phone: string) =>
+  logout: () =>
+    apiFetch<{ revoked: boolean }>('/auth/logout', { method: 'POST' }),
+  updateProfile: (
+    input:
+      | string
+      | {
+          full_name?: string;
+          email?: string;
+          phone?: string;
+          avatar_url?: string;
+          bank_name?: string;
+          bank_account_number?: string;
+          npwp?: string;
+          bpjs_kesehatan_no?: string;
+          bpjs_ketenagakerjaan_no?: string;
+        }
+  ) =>
     apiFetch<Employee>('/auth/me', {
       method: 'PUT',
-      body: JSON.stringify({ phone }),
+      body: JSON.stringify(typeof input === 'string' ? { phone: input } : input),
     }),
   changePassword: (current_password: string, new_password: string) =>
     apiFetch<{ updated: boolean }>('/auth/change-password', {
@@ -117,6 +133,11 @@ export const employeeApi = {
   create: (payload: Record<string, unknown>) =>
     apiFetch<Employee>('/employees', {
       method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+  update: (id: number, payload: Record<string, unknown>) =>
+    apiFetch<Employee>(`/employees/${id}`, {
+      method: 'PUT',
       body: JSON.stringify(payload),
     }),
   departments: () => apiFetch<Department[]>('/departments'),
@@ -218,6 +239,10 @@ export const correctionApi = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  cancel: (id: number) =>
+    apiFetch<{ id: number; status: string }>(`/attendance-corrections/${id}/cancel`, {
+      method: 'POST',
+    }),
 };
 
 export const announcementApi = {
@@ -259,6 +284,26 @@ export const approvalApi = {
 
 export const payrollApi = {
   my: () => apiFetch<Payroll[]>('/payroll/my'),
+  downloadPdf: async (payrollId: number, filename = `slip-gaji-${payrollId}.pdf`) => {
+    const token =
+      typeof window !== 'undefined' ? localStorage.getItem(TOKEN_STORAGE_KEY) : null;
+    const res = await fetch(`${API_BASE}/payroll/my/${payrollId}/pdf`, {
+      headers: token ? { Authorization: `Bearer ${token}` } : {},
+      cache: 'no-store',
+    });
+    if (!res.ok) {
+      throw new Error(`Gagal mengunduh PDF slip gaji (HTTP ${res.status})`);
+    }
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  },
   periods: () => apiFetch<PayrollPeriodSummary[]>('/payroll/periods'),
   periodPayrolls: (periodId: number) =>
     apiFetch<Payroll[]>(`/payroll/periods/${periodId}/payrolls`),

@@ -19,7 +19,7 @@ func main() {
 		log.Fatalf("database connection failed: %v", err)
 	}
 
-	// Ensure initial demo data exists on first boot when tables are empty.
+	// Ensure initial demo data and schema extensions exist on startup.
 	if err := seed.Run(db); err != nil {
 		log.Printf("seed warning: %v", err)
 	}
@@ -32,25 +32,34 @@ func main() {
 
 	authH := handler.NewAuthHandler(db, cfg)
 	dashH := handler.NewDashboardHandler(db)
-	empH := handler.NewEmployeeHandler(db)
+	empH := handler.NewEmployeeHandler(db, cfg)
 	attH := handler.NewAttendanceHandler(db)
 	leaveH := handler.NewLeaveHandler(db)
 	approvalH := handler.NewApprovalHandler(db)
 	payrollH := handler.NewPayrollHandler(db)
 	uploadH := handler.NewUploadHandler("./uploads")
 	essH := handler.NewESSHandler(db)
+	notifH := handler.NewNotificationHandler(db)
 
 	v1 := router.Group("/api/v1")
 	{
 		v1.POST("/auth/login", authH.Login)
+		v1.GET("/public/company-profile", essH.GetPublicCompanyProfile)
+		v1.GET("/public/verify-badge", empH.VerifyDigitalID)
 
 		protected := v1.Group("")
-		protected.Use(middleware.AuthRequired(cfg.JWTSecret))
+		protected.Use(middleware.AuthRequired(cfg.JWTSecret, db))
 		{
 			// Accessible to all authenticated users (including employees)
 			protected.GET("/auth/me", authH.Me)
 			protected.PUT("/auth/me", authH.UpdateProfile)
 			protected.POST("/auth/change-password", authH.ChangePassword)
+			protected.POST("/auth/logout", authH.Logout)
+			protected.GET("/auth/sessions", authH.ListSessions)
+			protected.DELETE("/auth/sessions/:id", authH.RevokeSession)
+			protected.POST("/auth/logout-all", authH.LogoutAllOther)
+
+			protected.GET("/employees/me/id-card", empH.GetMyDigitalID)
 			protected.POST("/uploads", uploadH.Upload)
 
 			protected.GET("/attendances", attH.List)
@@ -71,6 +80,7 @@ func main() {
 
 			protected.GET("/attendance-corrections", essH.ListCorrections)
 			protected.POST("/attendance-corrections", essH.CreateCorrection)
+			protected.POST("/attendance-corrections/:id/cancel", essH.CancelCorrection)
 
 			protected.GET("/announcements", essH.ListAnnouncements)
 			protected.POST("/announcements", middleware.RequireRoles("hr_admin"), essH.CreateAnnouncement)
@@ -79,8 +89,14 @@ func main() {
 			protected.GET("/holidays", essH.ListHolidays)
 			protected.POST("/holidays", middleware.RequireRoles("hr_admin"), essH.CreateHoliday)
 
+			protected.GET("/notifications", notifH.List)
+			protected.POST("/notifications/:id/read", notifH.MarkRead)
+			protected.POST("/notifications/read-all", notifH.MarkAllRead)
+			protected.POST("/devices/token", notifH.RegisterDeviceToken)
+
 			// Employee self-service payslip (strictly own approved/paid payslips only)
 			protected.GET("/payroll/my", payrollH.MyPayrolls)
+			protected.GET("/payroll/my/:id/pdf", payrollH.MyPayrollPDF)
 
 			// Restricted to HR Admin and Manager only
 			mgmt := protected.Group("")

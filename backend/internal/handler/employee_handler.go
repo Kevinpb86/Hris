@@ -4,20 +4,28 @@ import (
 	"encoding/json"
 	"net/http"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
+	"hris-backend/internal/config"
 	"hris-backend/internal/model"
+	"hris-backend/internal/service"
 )
 
 type EmployeeHandler struct {
-	db *gorm.DB
+	db  *gorm.DB
+	cfg *config.Config
 }
 
-func NewEmployeeHandler(db *gorm.DB) *EmployeeHandler {
-	return &EmployeeHandler{db: db}
+func NewEmployeeHandler(db *gorm.DB, cfgs ...*config.Config) *EmployeeHandler {
+	var cfg *config.Config
+	if len(cfgs) > 0 {
+		cfg = cfgs[0]
+	}
+	return &EmployeeHandler{db: db, cfg: cfg}
 }
 
 func (h *EmployeeHandler) List(c *gin.Context) {
@@ -89,19 +97,24 @@ func (h *EmployeeHandler) Get(c *gin.Context) {
 }
 
 type createEmployeeRequest struct {
-	EmployeeCode     string  `json:"employee_code" binding:"required"`
-	FullName         string  `json:"full_name" binding:"required"`
-	Email            string  `json:"email" binding:"required,email"`
-	Phone            *string `json:"phone"`
-	DepartmentID     uint64  `json:"department_id" binding:"required"`
-	PositionID       uint64  `json:"position_id" binding:"required"`
-	ManagerID        *uint64 `json:"manager_id"`
-	EmploymentStatus string  `json:"employment_status" binding:"required,oneof=permanent contract probation intern"`
-	JoinDate         string  `json:"join_date" binding:"required"`
-	BaseSalary       float64 `json:"base_salary" binding:"gte=0"`
-	CreateUserLogin  bool    `json:"create_user_login"`
-	Role             string  `json:"role"`
-	InitialPassword  string  `json:"initial_password"`
+	EmployeeCode          string  `json:"employee_code" binding:"required"`
+	FullName              string  `json:"full_name" binding:"required"`
+	Email                 string  `json:"email" binding:"required,email"`
+	Phone                 *string `json:"phone"`
+	DepartmentID          uint64  `json:"department_id" binding:"required"`
+	PositionID            uint64  `json:"position_id" binding:"required"`
+	ManagerID             *uint64 `json:"manager_id"`
+	EmploymentStatus      string  `json:"employment_status" binding:"required,oneof=permanent contract probation intern"`
+	JoinDate              string  `json:"join_date" binding:"required"`
+	BaseSalary            float64 `json:"base_salary" binding:"gte=0"`
+	BankName              *string `json:"bank_name"`
+	BankAccountNumber     *string `json:"bank_account_number"`
+	NPWP                  *string `json:"npwp"`
+	BPJSKesehatanNo       *string `json:"bpjs_kesehatan_no"`
+	BPJSKetenagakerjaanNo *string `json:"bpjs_ketenagakerjaan_no"`
+	CreateUserLogin       bool    `json:"create_user_login"`
+	Role                  string  `json:"role"`
+	InitialPassword       string  `json:"initial_password"`
 }
 
 func (h *EmployeeHandler) Create(c *gin.Context) {
@@ -148,17 +161,22 @@ func (h *EmployeeHandler) Create(c *gin.Context) {
 		}
 
 		emp := model.Employee{
-			UserID:           userID,
-			EmployeeCode:     req.EmployeeCode,
-			FullName:         req.FullName,
-			Email:            req.Email,
-			Phone:            req.Phone,
-			DepartmentID:     req.DepartmentID,
-			PositionID:       req.PositionID,
-			ManagerID:        req.ManagerID,
-			EmploymentStatus: req.EmploymentStatus,
-			JoinDate:         joinDate,
-			BaseSalary:       req.BaseSalary,
+			UserID:                userID,
+			EmployeeCode:          req.EmployeeCode,
+			FullName:              req.FullName,
+			Email:                 req.Email,
+			Phone:                 trimOptional(req.Phone),
+			DepartmentID:          req.DepartmentID,
+			PositionID:            req.PositionID,
+			ManagerID:             req.ManagerID,
+			EmploymentStatus:      req.EmploymentStatus,
+			JoinDate:              joinDate,
+			BaseSalary:            req.BaseSalary,
+			BankName:              trimOptional(req.BankName),
+			BankAccountNumber:     trimOptional(req.BankAccountNumber),
+			NPWP:                  trimOptional(req.NPWP),
+			BPJSKesehatanNo:       trimOptional(req.BPJSKesehatanNo),
+			BPJSKetenagakerjaanNo: trimOptional(req.BPJSKetenagakerjaanNo),
 		}
 		if err := tx.Create(&emp).Error; err != nil {
 			return err
@@ -203,18 +221,23 @@ func (h *EmployeeHandler) Create(c *gin.Context) {
 		return
 	}
 
-	_ = h.db.Preload("Department").Preload("Position").First(&createdEmp, createdEmp.ID).Error
+	_ = h.db.Preload("Department").Preload("Position").Preload("Manager").First(&createdEmp, createdEmp.ID).Error
 	Created(c, "employee created", createdEmp)
 }
 
 type updateEmployeeRequest struct {
-	FullName         *string  `json:"full_name"`
-	Phone            *string  `json:"phone"`
-	DepartmentID     *uint64  `json:"department_id"`
-	PositionID       *uint64  `json:"position_id"`
-	ManagerID        *uint64  `json:"manager_id"`
-	EmploymentStatus *string  `json:"employment_status"`
-	BaseSalary       *float64 `json:"base_salary"`
+	FullName              *string  `json:"full_name"`
+	Phone                 *string  `json:"phone"`
+	DepartmentID          *uint64  `json:"department_id"`
+	PositionID            *uint64  `json:"position_id"`
+	ManagerID             *uint64  `json:"manager_id"`
+	EmploymentStatus      *string  `json:"employment_status"`
+	BaseSalary            *float64 `json:"base_salary"`
+	BankName              *string  `json:"bank_name"`
+	BankAccountNumber     *string  `json:"bank_account_number"`
+	NPWP                  *string  `json:"npwp"`
+	BPJSKesehatanNo       *string  `json:"bpjs_kesehatan_no"`
+	BPJSKetenagakerjaanNo *string  `json:"bpjs_ketenagakerjaan_no"`
 }
 
 func (h *EmployeeHandler) Update(c *gin.Context) {
@@ -260,6 +283,21 @@ func (h *EmployeeHandler) Update(c *gin.Context) {
 		if req.BaseSalary != nil {
 			emp.BaseSalary = *req.BaseSalary
 		}
+		if req.BankName != nil {
+			emp.BankName = trimOptional(req.BankName)
+		}
+		if req.BankAccountNumber != nil {
+			emp.BankAccountNumber = trimOptional(req.BankAccountNumber)
+		}
+		if req.NPWP != nil {
+			emp.NPWP = trimOptional(req.NPWP)
+		}
+		if req.BPJSKesehatanNo != nil {
+			emp.BPJSKesehatanNo = trimOptional(req.BPJSKesehatanNo)
+		}
+		if req.BPJSKetenagakerjaanNo != nil {
+			emp.BPJSKetenagakerjaanNo = trimOptional(req.BPJSKetenagakerjaanNo)
+		}
 
 		if err := tx.Save(&emp).Error; err != nil {
 			return err
@@ -284,8 +322,124 @@ func (h *EmployeeHandler) Update(c *gin.Context) {
 		return
 	}
 
-	_ = h.db.Preload("Department").Preload("Position").First(&emp, emp.ID).Error
+	_ = h.db.Preload("Department").Preload("Position").Preload("Manager").First(&emp, emp.ID).Error
 	OK(c, "employee updated", emp)
+}
+
+func (h *EmployeeHandler) GetMyDigitalID(c *gin.Context) {
+	empID, ok := GetEmployeeID(c)
+	if !ok {
+		Fail(c, http.StatusBadRequest, "employee profile not linked to this account")
+		return
+	}
+
+	var emp model.Employee
+	if err := h.db.Preload("Department").Preload("Position").First(&emp, empID).Error; err != nil {
+		Fail(c, http.StatusNotFound, "employee not found")
+		return
+	}
+
+	companyName := "PT Nusantara Digital Teknologi"
+	var cp model.CompanyProfile
+	if err := h.db.Order("id ASC").First(&cp).Error; err == nil && cp.CompanyName != "" {
+		companyName = cp.CompanyName
+	}
+
+	secret := "dev-hris-local-jwt-secret-key-2026"
+	if h.cfg != nil && h.cfg.JWTSecret != "" {
+		secret = h.cfg.JWTSecret
+	}
+
+	now := time.Now()
+	token := service.SignEmployeeBadge(secret, emp.ID, emp.EmployeeCode, now)
+	dept := "-"
+	if emp.Department != nil {
+		dept = emp.Department.Name
+	}
+	pos := "-"
+	if emp.Position != nil {
+		pos = emp.Position.Title
+	}
+
+	OK(c, "digital id card loaded", gin.H{
+		"company_name":      companyName,
+		"employee_id":       emp.ID,
+		"employee_code":     emp.EmployeeCode,
+		"full_name":         emp.FullName,
+		"department":        dept,
+		"position":          pos,
+		"employment_status": emp.EmploymentStatus,
+		"join_date":         emp.JoinDate.Format("2006-01-02"),
+		"avatar_url":        emp.AvatarURL,
+		"token":             token,
+		"verify_path":       "/api/v1/public/verify-badge?token=" + token,
+		"issued_at":         now,
+	})
+}
+
+func (h *EmployeeHandler) VerifyDigitalID(c *gin.Context) {
+	token := c.Query("token")
+	if token == "" {
+		Fail(c, http.StatusBadRequest, "badge token is required")
+		return
+	}
+	secret := "dev-hris-local-jwt-secret-key-2026"
+	if h.cfg != nil && h.cfg.JWTSecret != "" {
+		secret = h.cfg.JWTSecret
+	}
+
+	empID, code, issuedUnix, err := service.VerifyEmployeeBadge(secret, token)
+	if err != nil {
+		Fail(c, http.StatusUnauthorized, "invalid digital id badge: "+err.Error())
+		return
+	}
+
+	var emp model.Employee
+	if err := h.db.Preload("Department").Preload("Position").First(&emp, empID).Error; err != nil {
+		Fail(c, http.StatusNotFound, "employee not found")
+		return
+	}
+	if emp.EmployeeCode != code {
+		Fail(c, http.StatusUnauthorized, "employee code mismatch")
+		return
+	}
+
+	companyName := "PT Nusantara Digital Teknologi"
+	var cp model.CompanyProfile
+	if err := h.db.Order("id ASC").First(&cp).Error; err == nil && cp.CompanyName != "" {
+		companyName = cp.CompanyName
+	}
+	dept := "-"
+	if emp.Department != nil {
+		dept = emp.Department.Name
+	}
+	pos := "-"
+	if emp.Position != nil {
+		pos = emp.Position.Title
+	}
+
+	OK(c, "digital id badge verified", gin.H{
+		"valid":             emp.EmploymentStatus != "resigned",
+		"company_name":      companyName,
+		"employee_code":     emp.EmployeeCode,
+		"full_name":         emp.FullName,
+		"department":        dept,
+		"position":          pos,
+		"employment_status": emp.EmploymentStatus,
+		"join_date":         emp.JoinDate.Format("2006-01-02"),
+		"issued_at":         time.Unix(issuedUnix, 0),
+	})
+}
+
+func trimOptional(ptr *string) *string {
+	if ptr == nil {
+		return nil
+	}
+	trimmed := strings.TrimSpace(*ptr)
+	if trimmed == "" {
+		return nil
+	}
+	return &trimmed
 }
 
 func (h *EmployeeHandler) ListDepartments(c *gin.Context) {

@@ -63,6 +63,11 @@ class HrisApiClient {
               .put(uri, headers: _headers(hasBody: true), body: encoded)
               .timeout(const Duration(seconds: 12));
           break;
+        case 'DELETE':
+          res = await _client
+              .delete(uri, headers: _headers())
+              .timeout(const Duration(seconds: 12));
+          break;
         default:
           throw ApiException('Unsupported HTTP method: $method');
       }
@@ -98,6 +103,18 @@ class HrisApiClient {
     return parsed['data'];
   }
 
+  String? resolveMediaUrl(String? path) {
+    final trimmed = path?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    if (trimmed.startsWith('http://') || trimmed.startsWith('https://')) {
+      return trimmed;
+    }
+    final parsed = Uri.tryParse(baseUrl);
+    if (parsed == null || !parsed.hasAuthority) return trimmed;
+    final origin = '${parsed.scheme}://${parsed.authority}';
+    return '$origin${trimmed.startsWith('/') ? trimmed : '/$trimmed'}';
+  }
+
   Future<String> uploadBytes(Uint8List bytes, String filename) async {
     final uri = Uri.parse('$baseUrl/uploads');
     final req = http.MultipartRequest('POST', uri);
@@ -117,42 +134,113 @@ class HrisApiClient {
     }
   }
 
-  Future<AuthSession> login(String email, String password) async {
+  Future<AuthSession> login(
+    String email,
+    String password, {
+    String? deviceName,
+  }) async {
     final data = await _request(
       'POST',
       '/auth/login',
-      body: {'email': email, 'password': password},
+      body: {
+        'email': email,
+        'password': password,
+        if (deviceName != null && deviceName.isNotEmpty)
+          'device_name': deviceName,
+      },
     ) as Map<String, dynamic>;
 
     final jwt = data['token']?.toString() ?? '';
     final user = UserProfile.fromJson(data['user'] as Map<String, dynamic>);
     final empJson = data['employee'] as Map<String, dynamic>?;
+    final shiftJson = data['default_shift'] as Map<String, dynamic>?;
     token = jwt;
 
     return AuthSession(
       token: jwt,
       user: user,
       employee: empJson != null ? EmployeeProfile.fromJson(empJson) : null,
+      defaultShift: shiftJson != null ? ShiftInfo.fromJson(shiftJson) : null,
     );
   }
 
-  Future<({UserProfile user, EmployeeProfile? employee})> getMe() async {
+  Future<({UserProfile user, EmployeeProfile? employee, ShiftInfo? defaultShift})>
+      getMe() async {
     final data = await _request('GET', '/auth/me') as Map<String, dynamic>;
     final user = UserProfile.fromJson(data['user'] as Map<String, dynamic>);
     final empJson = data['employee'] as Map<String, dynamic>?;
+    final shiftJson = data['default_shift'] as Map<String, dynamic>?;
     return (
       user: user,
       employee: empJson != null ? EmployeeProfile.fromJson(empJson) : null,
+      defaultShift: shiftJson != null ? ShiftInfo.fromJson(shiftJson) : null,
     );
   }
 
-  Future<EmployeeProfile> updateProfile(String phone) async {
+  Future<EmployeeProfile> updateProfile({
+    String? fullName,
+    String? email,
+    String? phone,
+    String? avatarUrl,
+    String? bankName,
+    String? bankAccountNumber,
+    String? npwp,
+    String? bpjsKesehatanNo,
+    String? bpjsKetenagakerjaanNo,
+  }) async {
+    final payload = <String, dynamic>{};
+    if (fullName != null) payload['full_name'] = fullName;
+    if (email != null) payload['email'] = email;
+    if (phone != null) payload['phone'] = phone;
+    if (avatarUrl != null) payload['avatar_url'] = avatarUrl;
+    if (bankName != null) payload['bank_name'] = bankName;
+    if (bankAccountNumber != null) {
+      payload['bank_account_number'] = bankAccountNumber;
+    }
+    if (npwp != null) payload['npwp'] = npwp;
+    if (bpjsKesehatanNo != null) {
+      payload['bpjs_kesehatan_no'] = bpjsKesehatanNo;
+    }
+    if (bpjsKetenagakerjaanNo != null) {
+      payload['bpjs_ketenagakerjaan_no'] = bpjsKetenagakerjaanNo;
+    }
     final data = await _request(
       'PUT',
       '/auth/me',
-      body: {'phone': phone},
+      body: payload,
     ) as Map<String, dynamic>;
     return EmployeeProfile.fromJson(data);
+  }
+
+  Future<PublicCompanyProfile> getPublicCompanyProfile() async {
+    final data = await _request('GET', '/public/company-profile')
+        as Map<String, dynamic>;
+    return PublicCompanyProfile.fromJson(data);
+  }
+
+  Future<void> logout() async {
+    await _request('POST', '/auth/logout');
+  }
+
+  Future<List<UserSessionInfo>> getSessions() async {
+    final data = await _request('GET', '/auth/sessions') as List<dynamic>;
+    return data
+        .map((e) => UserSessionInfo.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> revokeSession(int id) async {
+    await _request('DELETE', '/auth/sessions/$id');
+  }
+
+  Future<void> logoutAllOther() async {
+    await _request('POST', '/auth/logout-all');
+  }
+
+  Future<DigitalIdCard> getDigitalIdCard() async {
+    final data =
+        await _request('GET', '/employees/me/id-card') as Map<String, dynamic>;
+    return DigitalIdCard.fromJson(data);
   }
 
   Future<void> changePassword(
@@ -217,15 +305,34 @@ class HrisApiClient {
         .toList();
   }
 
-  Future<List<LeaveBalance>> getLeaveBalances() async {
-    final data = await _request('GET', '/leaves/balances') as List<dynamic>;
+  String _withFilter(String path, {bool mine = false, int? employeeId}) {
+    final params = <String, String>{};
+    if (mine) params['mine'] = 'true';
+    if (employeeId != null && employeeId > 0) {
+      params['employee_id'] = employeeId.toString();
+    }
+    if (params.isEmpty) return path;
+    return '$path?${Uri(queryParameters: params).query}';
+  }
+
+  Future<List<LeaveBalance>> getLeaveBalances({bool mine = false}) async {
+    final data = await _request(
+      'GET',
+      _withFilter('/leaves/balances', mine: mine),
+    ) as List<dynamic>;
     return data
         .map((e) => LeaveBalance.fromJson(e as Map<String, dynamic>))
         .toList();
   }
 
-  Future<List<LeaveRequest>> getLeaveRequests() async {
-    final data = await _request('GET', '/leaves') as List<dynamic>;
+  Future<List<LeaveRequest>> getLeaveRequests({
+    bool mine = false,
+    int? employeeId,
+  }) async {
+    final data = await _request(
+      'GET',
+      _withFilter('/leaves', mine: mine, employeeId: employeeId),
+    ) as List<dynamic>;
     return data
         .map((e) => LeaveRequest.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -256,8 +363,14 @@ class HrisApiClient {
     await _request('POST', '/leaves/$id/cancel');
   }
 
-  Future<List<OvertimeRequest>> getOvertimes() async {
-    final data = await _request('GET', '/overtimes') as List<dynamic>;
+  Future<List<OvertimeRequest>> getOvertimes({
+    bool mine = false,
+    int? employeeId,
+  }) async {
+    final data = await _request(
+      'GET',
+      _withFilter('/overtimes', mine: mine, employeeId: employeeId),
+    ) as List<dynamic>;
     return data
         .map((e) => OvertimeRequest.fromJson(e as Map<String, dynamic>))
         .toList();
@@ -286,11 +399,21 @@ class HrisApiClient {
     await _request('POST', '/overtimes/$id/cancel');
   }
 
-  Future<List<AttendanceCorrection>> getCorrections() async {
-    final data = await _request('GET', '/attendance-corrections') as List<dynamic>;
+  Future<List<AttendanceCorrection>> getCorrections({
+    bool mine = false,
+    int? employeeId,
+  }) async {
+    final data = await _request(
+      'GET',
+      _withFilter('/attendance-corrections', mine: mine, employeeId: employeeId),
+    ) as List<dynamic>;
     return data
         .map((e) => AttendanceCorrection.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  Future<void> cancelCorrection(int id) async {
+    await _request('POST', '/attendance-corrections/$id/cancel');
   }
 
   Future<AttendanceCorrection> createCorrection({
@@ -317,6 +440,55 @@ class HrisApiClient {
     return data
         .map((e) => PayrollSlip.fromJson(e as Map<String, dynamic>))
         .toList();
+  }
+
+  Future<Uint8List> getPayslipPdfBytes(int payrollId) async {
+    final uri = Uri.parse('$baseUrl/payroll/my/$payrollId/pdf');
+    late final http.Response res;
+    try {
+      res = await _client
+          .get(
+            uri,
+            headers: {
+              'Accept': 'application/pdf',
+              if (token != null && token!.isNotEmpty)
+                'Authorization': 'Bearer $token',
+            },
+          )
+          .timeout(const Duration(seconds: 20));
+    } on http.ClientException {
+      throw ApiException('Gagal mengunduh PDF slip gaji ($baseUrl).');
+    } catch (err) {
+      throw ApiException('Unduh PDF gagal: $err');
+    }
+    if (res.statusCode < 200 || res.statusCode >= 300) {
+      _unwrapResponse(res.statusCode, res.body);
+    }
+    return res.bodyBytes;
+  }
+
+  Future<NotificationFeed> getNotifications() async {
+    final data = await _request('GET', '/notifications') as Map<String, dynamic>;
+    return NotificationFeed.fromJson(data);
+  }
+
+  Future<void> markNotificationRead(int id) async {
+    await _request('POST', '/notifications/$id/read');
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    await _request('POST', '/notifications/read-all');
+  }
+
+  Future<void> registerDeviceToken({
+    required String platform,
+    required String deviceToken,
+  }) async {
+    await _request(
+      'POST',
+      '/devices/token',
+      body: {'platform': platform, 'token': deviceToken},
+    );
   }
 
   Future<List<AnnouncementItem>> getAnnouncements() async {

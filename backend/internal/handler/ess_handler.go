@@ -22,10 +22,12 @@ func NewESSHandler(db *gorm.DB) *ESSHandler {
 
 func (h *ESSHandler) ListOvertimes(c *gin.Context) {
 	query := h.db.Model(&model.OvertimeRequest{}).Preload("Employee").Preload("Employee.Department")
-	if GetRole(c) == "employee" {
+	if GetRole(c) == "employee" || c.Query("mine") == "true" {
 		if empID, ok := GetEmployeeID(c); ok {
 			query = query.Where("employee_id = ?", empID)
 		}
+	} else if empID := c.Query("employee_id"); empID != "" {
+		query = query.Where("employee_id = ?", empID)
 	}
 	var items []model.OvertimeRequest
 	if err := query.Order("submitted_at DESC").Limit(100).Find(&items).Error; err != nil {
@@ -180,10 +182,12 @@ func (h *ESSHandler) CancelOvertime(c *gin.Context) {
 
 func (h *ESSHandler) ListCorrections(c *gin.Context) {
 	query := h.db.Model(&model.AttendanceCorrection{}).Preload("Employee").Preload("Employee.Department")
-	if GetRole(c) == "employee" {
+	if GetRole(c) == "employee" || c.Query("mine") == "true" {
 		if empID, ok := GetEmployeeID(c); ok {
 			query = query.Where("employee_id = ?", empID)
 		}
+	} else if empID := c.Query("employee_id"); empID != "" {
+		query = query.Where("employee_id = ?", empID)
 	}
 	var items []model.AttendanceCorrection
 	if err := query.Order("submitted_at DESC").Limit(100).Find(&items).Error; err != nil {
@@ -306,6 +310,87 @@ func (h *ESSHandler) CreateCorrection(c *gin.Context) {
 	Created(c, "attendance correction submitted", created)
 }
 
+func (h *ESSHandler) CancelCorrection(c *gin.Context) {
+	id, ok := ParseUintParam(c, "id")
+	if !ok {
+		return
+	}
+	empID, hasEmp := GetEmployeeID(c)
+	role := GetRole(c)
+
+	err := h.db.Transaction(func(tx *gorm.DB) error {
+		var ac model.AttendanceCorrection
+		if err := tx.First(&ac, id).Error; err != nil {
+			return err
+		}
+		if role != "hr_admin" && (!hasEmp || ac.EmployeeID != empID) {
+			return errors.New("forbidden")
+		}
+		if ac.Status != "pending_manager" && ac.Status != "pending_hr" {
+			return errors.New("only pending attendance correction can be cancelled")
+		}
+		ac.Status = "cancelled"
+		ac.CurrentApproverID = nil
+		if err := tx.Save(&ac).Error; err != nil {
+			return err
+		}
+		return tx.Where("entity_type = ? AND entity_id = ? AND status = ?", "attendance_correction", ac.ID, "pending").
+			Delete(&model.Approval{}).Error
+	})
+	if err != nil {
+		Fail(c, http.StatusBadRequest, err.Error())
+		return
+	}
+	OK(c, "attendance correction cancelled", gin.H{"id": id, "status": "cancelled"})
+}
+
+func (h *ESSHandler) GetPublicCompanyProfile(c *gin.Context) {
+	var cp model.CompanyProfile
+	if err := h.db.Order("id ASC").First(&cp).Error; err != nil {
+		cp = model.CompanyProfile{
+			CompanyName:    "PT Nusantara Digital Teknologi",
+			Tagline:        "Semua urusan kerja, dalam satu genggaman.",
+			Description:    "PT Nusantara Digital Teknologi adalah perusahaan solusi teknologi enterprise yang menghadirkan ekosistem kerja modern, transparan, dan terintegrasi bagi seluruh karyawan melalui Employee Self-Service.",
+			Address:        "Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan",
+			WorkHoursLabel: "08-17",
+		}
+	}
+
+	var deptCount int64
+	_ = h.db.Model(&model.Department{}).Count(&deptCount).Error
+
+	var office model.OfficeLocation
+	officeName := "Kantor Pusat Jakarta"
+	radiusMeters := 200
+	if err := h.db.Where("is_active = ?", true).Order("id ASC").First(&office).Error; err == nil {
+		officeName = office.Name
+		radiusMeters = office.RadiusMeters
+		if office.Address != nil && *office.Address != "" {
+			cp.Address = *office.Address
+		}
+	}
+
+	var shift model.Shift
+	var shiftPtr *model.Shift
+	if err := h.db.Where("is_default = ?", true).First(&shift).Error; err == nil {
+		shiftPtr = &shift
+	} else if err := h.db.Order("id ASC").First(&shift).Error; err == nil {
+		shiftPtr = &shift
+	}
+
+	OK(c, "public company profile loaded", gin.H{
+		"company_name":           cp.CompanyName,
+		"tagline":                cp.Tagline,
+		"description":            cp.Description,
+		"address":                cp.Address,
+		"work_hours_label":       cp.WorkHoursLabel,
+		"department_count":       deptCount,
+		"office_name":            officeName,
+		"geofence_radius_meters": radiusMeters,
+		"default_shift":          shiftPtr,
+	})
+}
+
 // ---------- Announcements & Holidays ----------
 
 func (h *ESSHandler) ListAnnouncements(c *gin.Context) {
@@ -347,6 +432,7 @@ func (h *ESSHandler) CreateAnnouncement(c *gin.Context) {
 		Fail(c, http.StatusInternalServerError, "failed to create announcement")
 		return
 	}
+	notifyAllActiveUsers(h.db, "Pengumuman Baru: "+ann.Title, ann.Content, "announcement", "announcement", ann.ID)
 	Created(c, "announcement published", ann)
 }
 

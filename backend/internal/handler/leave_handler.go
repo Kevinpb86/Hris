@@ -35,7 +35,7 @@ func (h *LeaveHandler) ListBalances(c *gin.Context) {
 		Preload("Employee").
 		Where("year = ?", year)
 
-	if GetRole(c) == "employee" {
+	if GetRole(c) == "employee" || c.Query("mine") == "true" {
 		if empID, ok := GetEmployeeID(c); ok {
 			query = query.Where("employee_id = ?", empID)
 		}
@@ -61,10 +61,12 @@ func (h *LeaveHandler) ListRequests(c *gin.Context) {
 	if status := c.Query("status"); status != "" {
 		query = query.Where("status = ?", status)
 	}
-	if GetRole(c) == "employee" {
+	if GetRole(c) == "employee" || c.Query("mine") == "true" {
 		if empID, ok := GetEmployeeID(c); ok {
 			query = query.Where("employee_id = ?", empID)
 		}
+	} else if empID := c.Query("employee_id"); empID != "" {
+		query = query.Where("employee_id = ?", empID)
 	}
 
 	var requests []model.LeaveRequest

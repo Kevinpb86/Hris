@@ -1,20 +1,78 @@
 import 'package:flutter/material.dart';
+import 'package:hris_mobile/models/hris_models.dart';
+import 'package:hris_mobile/services/hris_api.dart';
 import 'package:hris_mobile/theme/app_theme.dart';
 
 /// Welcome & company profile landing screen (Konsep E — Glass Spotlight).
 /// Showcases the full-bleed `company_profile.jpg` backdrop with an unobstructed
 /// viewport, a bottom translucent glass panel for employee login, and a modal
 /// bottom sheet containing full company & portal service details.
-class CompanyProfileScreen extends StatelessWidget {
-  const CompanyProfileScreen({super.key, required this.onEmployeeLoginPressed});
+class CompanyProfileScreen extends StatefulWidget {
+  const CompanyProfileScreen({
+    super.key,
+    required this.onEmployeeLoginPressed,
+    this.api,
+  });
 
   final VoidCallback onEmployeeLoginPressed;
+  final HrisApiClient? api;
 
-  static const _metrics = [
-    _MetricItem(value: '5 Divisi', label: 'Unit Kerja'),
-    _MetricItem(value: '200 m', label: 'Radius GPS'),
-    _MetricItem(value: '08–17', label: 'Jam Kerja'),
-  ];
+  @override
+  State<CompanyProfileScreen> createState() => _CompanyProfileScreenState();
+}
+
+class _CompanyProfileScreenState extends State<CompanyProfileScreen> {
+  PublicCompanyProfile? _profile;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadPublicProfile();
+  }
+
+  Future<void> _loadPublicProfile() async {
+    final api = widget.api;
+    if (api == null) return;
+    try {
+      final fetched = await api.getPublicCompanyProfile();
+      if (!mounted) return;
+      setState(() => _profile = fetched);
+    } catch (_) {
+      // Fall back seamlessly to bundled defaults when offline or unconfigured.
+    }
+  }
+
+  String get _companyName =>
+      _profile?.companyName ?? 'PT Nusantara Digital Teknologi';
+
+  String get _tagline =>
+      _profile?.tagline ?? 'Portal Resmi Karyawan';
+
+  String get _address => (_profile?.address.isNotEmpty ?? false)
+      ? _profile!.address
+      : 'Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan';
+
+  String get _description => (_profile?.description.isNotEmpty ?? false)
+      ? _profile!.description
+      : 'PT Nusantara Digital Teknologi adalah perusahaan solusi teknologi enterprise yang menghadirkan ekosistem kerja modern, transparan, dan terintegrasi bagi seluruh karyawan melalui Employee Self-Service.';
+
+  int get _radiusMeters => _profile?.geofenceRadiusMeters ?? 200;
+
+  int get _deptCount => _profile?.departmentCount ?? 5;
+
+  String get _shiftShortLabel {
+    final shift = _profile?.defaultShift;
+    if (shift == null) return '08–17';
+    final s = shift.startTime.split(':').first;
+    final e = shift.endTime.split(':').first;
+    return '$s–$e';
+  }
+
+  List<_MetricItem> get _metrics => [
+        _MetricItem(value: '$_deptCount Divisi', label: 'Unit Kerja'),
+        _MetricItem(value: '$_radiusMeters m', label: 'Radius GPS'),
+        _MetricItem(value: _shiftShortLabel, label: 'Jam Kerja'),
+      ];
 
   static const _services = [
     _ServiceItem(
@@ -83,11 +141,11 @@ class CompanyProfileScreen extends StatelessWidget {
                     Row(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Expanded(
+                        Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
+                              const Text(
                                 'Tentang Perusahaan',
                                 style: TextStyle(
                                   fontSize: 17.5,
@@ -95,10 +153,10 @@ class CompanyProfileScreen extends StatelessWidget {
                                   color: AppColors.ink,
                                 ),
                               ),
-                              SizedBox(height: 3),
+                              const SizedBox(height: 3),
                               Text(
-                                'Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan',
-                                style: TextStyle(
+                                _address,
+                                style: const TextStyle(
                                   fontSize: 12,
                                   color: AppColors.inkMuted,
                                 ),
@@ -132,9 +190,9 @@ class CompanyProfileScreen extends StatelessWidget {
                       ],
                     ),
                     const SizedBox(height: 12),
-                    const Text(
-                      'PT Nusantara Digital Teknologi adalah perusahaan solusi teknologi enterprise yang menghadirkan ekosistem kerja modern, transparan, dan terintegrasi bagi seluruh karyawan melalui Employee Self-Service.',
-                      style: TextStyle(
+                    Text(
+                      _description,
+                      style: const TextStyle(
                         fontSize: 12.5,
                         height: 1.5,
                         color: AppColors.inkMuted,
@@ -179,7 +237,7 @@ class CompanyProfileScreen extends StatelessWidget {
       ),
     );
     if (openLogin == true) {
-      onEmployeeLoginPressed();
+      widget.onEmployeeLoginPressed();
     }
   }
 
@@ -235,36 +293,38 @@ class CompanyProfileScreen extends StatelessWidget {
                                       ),
                                     ),
                                     const SizedBox(width: 11),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          const Text(
-                                            'PT Nusantara Digital Teknologi',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 13.5,
-                                              fontWeight: FontWeight.w800,
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text(
+                                              _companyName,
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 13.5,
+                                                fontWeight: FontWeight.w800,
+                                              ),
                                             ),
-                                          ),
-                                          const SizedBox(height: 1),
-                                          Text(
-                                            'Portal Resmi Karyawan',
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: TextStyle(
-                                              color: const Color(0xFFBAE6FD)
-                                                  .withValues(alpha: 0.90),
-                                              fontSize: 11.5,
-                                              fontWeight: FontWeight.w500,
+                                            const SizedBox(height: 1),
+                                            Text(
+                                              _profile != null
+                                                  ? _tagline
+                                                  : 'Portal Resmi Karyawan',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: const Color(0xFFBAE6FD)
+                                                    .withValues(alpha: 0.90),
+                                                fontSize: 11.5,
+                                                fontWeight: FontWeight.w500,
+                                              ),
                                             ),
-                                          ),
-                                        ],
+                                          ],
+                                        ),
                                       ),
-                                    ),
                                     const SizedBox(width: 8),
                                     Material(
                                       color: Colors.white.withValues(
@@ -372,7 +432,7 @@ class CompanyProfileScreen extends StatelessWidget {
                                 ),
                                 const SizedBox(height: 10),
                                 Text(
-                                  'Absensi GPS 200m, pengajuan cuti & lembur, hingga slip gaji bulanan untuk seluruh tim PT Nusantara Digital Teknologi.',
+                                  'Absensi GPS ${_radiusMeters}m, pengajuan cuti & lembur, hingga slip gaji bulanan untuk seluruh tim $_companyName.',
                                   style: TextStyle(
                                     color: Colors.white.withValues(alpha: 0.80),
                                     fontSize: 12.5,
@@ -442,7 +502,8 @@ class CompanyProfileScreen extends StatelessWidget {
                                       ),
                                       const SizedBox(height: 14),
                                       ElevatedButton(
-                                        onPressed: onEmployeeLoginPressed,
+                                        onPressed:
+                                            widget.onEmployeeLoginPressed,
                                         style: ElevatedButton.styleFrom(
                                           backgroundColor: Colors.white,
                                           foregroundColor: AppColors.ink,

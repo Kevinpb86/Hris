@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Printer, Receipt, X } from 'lucide-react';
+import { Download, Printer, Receipt, X } from 'lucide-react';
 import { formatDateID, formatIDR, payrollApi } from '@/lib/api';
 import type { Payroll } from '@/types/hris';
 
@@ -9,6 +9,7 @@ export default function MyPayslipsPage() {
   const [payslips, setPayslips] = useState<Payroll[]>([]);
   const [selected, setSelected] = useState<Payroll | null>(null);
   const [loading, setLoading] = useState(true);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -199,6 +200,28 @@ export default function MyPayslipsPage() {
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={downloadingPdf}
+                onClick={async () => {
+                  setDownloadingPdf(true);
+                  setError(null);
+                  try {
+                    const code = selected.payroll_period?.period_code || String(selected.id);
+                    await payrollApi.downloadPdf(selected.id, `slip-gaji-${code}.pdf`);
+                  } catch (err) {
+                    setError(
+                      err instanceof Error ? err.message : 'Gagal mengunduh PDF slip gaji'
+                    );
+                  } finally {
+                    setDownloadingPdf(false);
+                  }
+                }}
+                className="inline-flex items-center gap-1.5 bg-white border border-slate-300 hover:bg-slate-50 text-slate-700 text-xs font-semibold px-4 py-2 rounded-xl cursor-pointer disabled:opacity-60"
+              >
+                <Download className="w-4 h-4 text-indigo-600" />
+                {downloadingPdf ? 'Menyiapkan PDF...' : 'Unduh PDF'}
+              </button>
               <button
                 type="button"
                 onClick={() => window.print()}

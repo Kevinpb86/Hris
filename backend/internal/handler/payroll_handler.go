@@ -3,7 +3,9 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -101,6 +103,122 @@ func (h *PayrollHandler) MyPayrolls(c *gin.Context) {
 		return
 	}
 	OK(c, "my payslips loaded", payrolls)
+}
+
+func (h *PayrollHandler) MyPayrollPDF(c *gin.Context) {
+	empID, ok := GetEmployeeID(c)
+	if !ok {
+		Fail(c, http.StatusBadRequest, "employee profile not linked to this account")
+		return
+	}
+	payrollID, valid := ParseUintParam(c, "id")
+	if !valid {
+		return
+	}
+
+	var pr model.Payroll
+	if err := h.db.Preload("PayrollPeriod").
+		Preload("Employee").
+		Preload("Employee.Department").
+		Preload("Employee.Position").
+		Preload("Items").
+		Where("id = ? AND employee_id = ? AND status IN ?", payrollID, empID, []string{"approved", "paid"}).
+		First(&pr).Error; err != nil {
+		Fail(c, http.StatusNotFound, "payslip not found")
+		return
+	}
+
+	companyName := "PT Nusantara Digital Teknologi"
+	var cp model.CompanyProfile
+	if err := h.db.Order("id ASC").First(&cp).Error; err == nil && cp.CompanyName != "" {
+		companyName = cp.CompanyName
+	}
+
+	periodName := fmt.Sprintf("Periode #%d", pr.PayrollPeriodID)
+	payDate := "-"
+	if pr.PayrollPeriod != nil {
+		periodName = pr.PayrollPeriod.PeriodName
+		payDate = pr.PayrollPeriod.PayDate.Format("02 Jan 2006")
+	}
+
+	empName := "Karyawan"
+	empCode := "-"
+	deptName := "-"
+	posName := "-"
+	bankInfo := "-"
+	npwp := "-"
+	if pr.Employee != nil {
+		empName = pr.Employee.FullName
+		empCode = pr.Employee.EmployeeCode
+		if pr.Employee.Department != nil {
+			deptName = pr.Employee.Department.Name
+		}
+		if pr.Employee.Position != nil {
+			posName = pr.Employee.Position.Title
+		}
+		if pr.Employee.BankName != nil && *pr.Employee.BankName != "" {
+			acc := ""
+			if pr.Employee.BankAccountNumber != nil {
+				acc = *pr.Employee.BankAccountNumber
+			}
+			bankInfo = strings.TrimSpace(*pr.Employee.BankName + " " + acc)
+		}
+		if pr.Employee.NPWP != nil && *pr.Employee.NPWP != "" {
+			npwp = *pr.Employee.NPWP
+		}
+	}
+
+	var earnings []service.PayslipPDFLines
+	var deductions []service.PayslipPDFLines
+	for _, it := range pr.Items {
+		line := service.PayslipPDFLines{Label: it.ComponentName, Amount: it.Amount}
+		if it.ComponentType == "deduction" {
+			deductions = append(deductions, line)
+		} else {
+			earnings = append(earnings, line)
+		}
+	}
+	if len(earnings) == 0 {
+		earnings = append(earnings, service.PayslipPDFLines{Label: "Gaji Pokok", Amount: pr.BaseSalary})
+		if pr.TotalAllowances > 0 {
+			earnings = append(earnings, service.PayslipPDFLines{Label: "Total Tunjangan", Amount: pr.TotalAllowances})
+		}
+		if pr.OvertimePay > 0 {
+			earnings = append(earnings, service.PayslipPDFLines{Label: "Upah Lembur", Amount: pr.OvertimePay})
+		}
+	}
+	if len(deductions) == 0 {
+		deductions = append(deductions,
+			service.PayslipPDFLines{Label: "BPJS Kesehatan & TK", Amount: pr.BPJSDeduction},
+			service.PayslipPDFLines{Label: "PPh 21", Amount: pr.TaxPPh21},
+		)
+	}
+
+	pdfBytes, err := service.GeneratePayslipPDF(service.PayslipPDFInput{
+		CompanyName:  companyName,
+		PeriodName:   periodName,
+		PayDate:      payDate,
+		Status:       pr.Status,
+		EmployeeName: empName,
+		EmployeeCode: empCode,
+		Department:   deptName,
+		Position:     posName,
+		BankInfo:     bankInfo,
+		NPWP:         npwp,
+		GrossSalary:  pr.GrossSalary,
+		TotalDeduct:  pr.TotalDeductions,
+		NetSalary:    pr.NetSalary,
+		Earnings:     earnings,
+		Deductions:   deductions,
+	})
+	if err != nil {
+		Fail(c, http.StatusInternalServerError, "failed to generate payslip pdf")
+		return
+	}
+
+	slug := strings.ToLower(strings.ReplaceAll(periodName, " ", "-"))
+	c.Header("Content-Disposition", fmt.Sprintf(`inline; filename="slip-gaji-%s.pdf"`, slug))
+	c.Data(http.StatusOK, "application/pdf", pdfBytes)
 }
 
 type generatePayrollRequest struct {
@@ -306,7 +424,23 @@ func (h *PayrollHandler) UpdatePeriodStatus(c *gin.Context) {
 			now := time.Now()
 			updates["paid_at"] = &now
 		}
-		return tx.Model(&model.Payroll{}).Where("payroll_period_id = ?", periodID).Updates(updates).Error
+		if err := tx.Model(&model.Payroll{}).Where("payroll_period_id = ?", periodID).Updates(updates).Error; err != nil {
+			return err
+		}
+
+		var rows []model.Payroll
+		if err := tx.Select("id, employee_id").Where("payroll_period_id = ?", periodID).Find(&rows).Error; err == nil {
+			title := "Slip Gaji Disetujui: " + period.PeriodName
+			body := "Rincian slip gaji periode " + period.PeriodName + " telah disetujui."
+			if req.Status == "paid" {
+				title = "Gaji Dibayarkan: " + period.PeriodName
+				body = "Slip gaji periode " + period.PeriodName + " telah ditandai dibayarkan."
+			}
+			for _, pr := range rows {
+				notifyEmployeeUser(tx, pr.EmployeeID, title, body, "payroll", "payroll", pr.ID)
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		Fail(c, http.StatusBadRequest, err.Error())

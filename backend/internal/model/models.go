@@ -295,3 +295,47 @@ type AuditLog struct {
 	IPAddress   *string   `gorm:"size:45" json:"ip_address"`
 	CreatedAt   time.Time `json:"created_at"`
 }
+
+type CompanyProfile struct {
+	ID             uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	CompanyName    string    `gorm:"size:160;not null" json:"company_name"`
+	Tagline        string    `gorm:"size:255;not null" json:"tagline"`
+	Description    string    `gorm:"type:text;not null" json:"description"`
+	Address        string    `gorm:"size:255;not null" json:"address"`
+	WorkHoursLabel string    `gorm:"size:40;not null;default:'08-17'" json:"work_hours_label"`
+	CreatedAt      time.Time `json:"created_at"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+type UserSession struct {
+	ID           uint64     `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID       uint64     `gorm:"not null;index" json:"user_id"`
+	TokenID      string     `gorm:"size:64;uniqueIndex;not null" json:"token_id"`
+	DeviceName   string     `gorm:"size:120;not null" json:"device_name"`
+	IPAddress    string     `gorm:"size:45;not null" json:"ip_address"`
+	LastActiveAt time.Time  `gorm:"not null" json:"last_active_at"`
+	ExpiresAt    time.Time  `gorm:"not null" json:"expires_at"`
+	RevokedAt    *time.Time `json:"revoked_at"`
+	CreatedAt    time.Time  `json:"created_at"`
+}
+
+type Notification struct {
+	ID            uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID        uint64    `gorm:"not null;index" json:"user_id"`
+	Title         string    `gorm:"size:160;not null" json:"title"`
+	Body          string    `gorm:"type:text;not null" json:"body"`
+	Category      string    `gorm:"size:40;not null;default:'general'" json:"category"`
+	ReferenceType *string   `gorm:"size:50" json:"reference_type"`
+	ReferenceID   *uint64   `json:"reference_id"`
+	IsRead        bool      `gorm:"not null;default:false" json:"is_read"`
+	CreatedAt     time.Time `json:"created_at"`
+}
+
+type DeviceToken struct {
+	ID        uint64    `gorm:"primaryKey;autoIncrement" json:"id"`
+	UserID    uint64    `gorm:"not null;index" json:"user_id"`
+	Platform  string    `gorm:"size:20;not null" json:"platform"`
+	Token     string    `gorm:"size:500;not null" json:"token"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
+}

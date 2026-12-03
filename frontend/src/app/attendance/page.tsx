@@ -199,17 +199,35 @@ export default function AttendancePage() {
     }
   };
 
-  const handleCancelOvertime = async (id: number) => {
+  const runCancel = async (
+    action: () => Promise<unknown>,
+    successMsg: string,
+    fallbackErr: string
+  ) => {
     setError(null);
     setFeedback(null);
     try {
-      await overtimeApi.cancel(id);
-      setFeedback('Pengajuan lembur dibatalkan.');
+      await action();
+      setFeedback(successMsg);
       await loadData();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membatalkan lembur');
+      setError(err instanceof Error ? err.message : fallbackErr);
     }
   };
+
+  const handleCancelOvertime = (id: number) =>
+    runCancel(
+      () => overtimeApi.cancel(id),
+      'Pengajuan lembur dibatalkan.',
+      'Gagal membatalkan lembur'
+    );
+
+  const handleCancelCorrection = (id: number) =>
+    runCancel(
+      () => correctionApi.cancel(id),
+      'Pengajuan koreksi absensi dibatalkan.',
+      'Gagal membatalkan koreksi absensi'
+    );
 
   const handleSubmitCorrection = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -821,9 +839,20 @@ export default function AttendancePage() {
                         </p>
                       )}
                     </div>
-                    <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">
-                      {ac.status}
-                    </span>
+                    <div className="flex items-center gap-2">
+                      <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-50 text-indigo-700">
+                        {ac.status}
+                      </span>
+                      {(ac.status === 'pending_manager' || ac.status === 'pending_hr') && (
+                        <button
+                          type="button"
+                          onClick={() => handleCancelCorrection(ac.id)}
+                          className="text-xs font-semibold text-rose-600 hover:underline cursor-pointer"
+                        >
+                          Batalkan
+                        </button>
+                      )}
+                    </div>
                   </div>
                 ))
               )}

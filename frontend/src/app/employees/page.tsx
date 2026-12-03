@@ -1,10 +1,29 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
-import { Plus, Search, Users, X } from 'lucide-react';
+import { Pencil, Plus, Search, Users, X } from 'lucide-react';
 import { employeeApi, formatDateID, formatIDR } from '@/lib/api';
 import { useAuth } from '@/components/AuthProvider';
 import type { Department, Employee, Position } from '@/types/hris';
+
+const createEmptyEmployeeForm = () => ({
+  employee_code: '',
+  full_name: '',
+  email: '',
+  phone: '',
+  department_id: '',
+  position_id: '',
+  employment_status: 'permanent',
+  join_date: new Date().toISOString().slice(0, 10),
+  base_salary: '10000000',
+  create_user_login: true,
+  role: 'employee',
+  bank_name: '',
+  bank_account_number: '',
+  npwp: '',
+  bpjs_kesehatan_no: '',
+  bpjs_ketenagakerjaan_no: '',
+});
 
 export default function EmployeesPage() {
   const { user } = useAuth();
@@ -15,21 +34,10 @@ export default function EmployeesPage() {
   const [departmentFilter, setDepartmentFilter] = useState('');
   const [loading, setLoading] = useState(true);
   const [showModal, setShowModal] = useState(false);
+  const [editingEmployee, setEditingEmployee] = useState<Employee | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [form, setForm] = useState({
-    employee_code: '',
-    full_name: '',
-    email: '',
-    phone: '',
-    department_id: '',
-    position_id: '',
-    employment_status: 'permanent',
-    join_date: new Date().toISOString().slice(0, 10),
-    base_salary: '10000000',
-    create_user_login: true,
-    role: 'employee',
-  });
+  const [form, setForm] = useState(createEmptyEmployeeForm);
 
   const loadAll = useCallback(async () => {
     setLoading(true);
@@ -74,27 +82,81 @@ export default function EmployeesPage() {
     };
   }, [search, departmentFilter]);
 
-  const handleCreate = async (e: React.FormEvent) => {
+  const openCreateModal = () => {
+    setEditingEmployee(null);
+    setError(null);
+    setForm(createEmptyEmployeeForm());
+    setShowModal(true);
+  };
+
+  const openEditModal = (emp: Employee) => {
+    setEditingEmployee(emp);
+    setError(null);
+    setForm({
+      employee_code: emp.employee_code || '',
+      full_name: emp.full_name || '',
+      email: emp.email || '',
+      phone: emp.phone || '',
+      department_id: emp.department_id ? String(emp.department_id) : '',
+      position_id: emp.position_id ? String(emp.position_id) : '',
+      employment_status: emp.employment_status || 'permanent',
+      join_date: emp.join_date ? emp.join_date.slice(0, 10) : new Date().toISOString().slice(0, 10),
+      base_salary: String(emp.base_salary ?? 0),
+      create_user_login: false,
+      role: 'employee',
+      bank_name: emp.bank_name || '',
+      bank_account_number: emp.bank_account_number || '',
+      npwp: emp.npwp || '',
+      bpjs_kesehatan_no: emp.bpjs_kesehatan_no || '',
+      bpjs_ketenagakerjaan_no: emp.bpjs_ketenagakerjaan_no || '',
+    });
+    setShowModal(true);
+  };
+
+  const handleSubmitEmployee = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
     try {
-      await employeeApi.create({
-        ...form,
+      const basePayload = {
+        full_name: form.full_name,
+        email: form.email,
+        phone: form.phone,
         department_id: Number(form.department_id),
         position_id: Number(form.position_id),
+        employment_status: form.employment_status,
+        join_date: form.join_date,
         base_salary: Number(form.base_salary),
-      });
+        bank_name: form.bank_name,
+        bank_account_number: form.bank_account_number,
+        npwp: form.npwp,
+        bpjs_kesehatan_no: form.bpjs_kesehatan_no,
+        bpjs_ketenagakerjaan_no: form.bpjs_ketenagakerjaan_no,
+      };
+      if (editingEmployee) {
+        await employeeApi.update(editingEmployee.id, {
+          ...basePayload,
+          employee_code: form.employee_code,
+        });
+      } else {
+        await employeeApi.create({
+          ...basePayload,
+          employee_code: form.employee_code,
+          create_user_login: form.create_user_login,
+          role: form.role,
+        });
+      }
       setShowModal(false);
-      setForm({
-        ...form,
-        employee_code: '',
-        full_name: '',
-        email: '',
-        phone: '',
-      });
+      setEditingEmployee(null);
+      setForm(createEmptyEmployeeForm());
       await loadAll();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menambah karyawan');
+      setError(
+        err instanceof Error
+          ? err.message
+          : editingEmployee
+            ? 'Gagal memperbarui karyawan'
+            : 'Gagal menambah karyawan'
+      );
     }
   };
 
@@ -114,7 +176,7 @@ export default function EmployeesPage() {
         {user?.role === 'hr_admin' && (
           <button
             type="button"
-            onClick={() => setShowModal(true)}
+            onClick={openCreateModal}
             className="inline-flex items-center gap-2 bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold px-4 py-2.5 rounded-xl transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -167,18 +229,27 @@ export default function EmployeesPage() {
                 <th className="px-5 py-3.5 font-semibold">Status</th>
                 <th className="px-5 py-3.5 font-semibold">Tanggal Masuk</th>
                 <th className="px-5 py-3.5 font-semibold text-right">Gaji Pokok</th>
+                {user?.role === 'hr_admin' && (
+                  <th className="px-5 py-3.5 font-semibold text-right">Aksi</th>
+                )}
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {loading ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
+                  <td
+                    colSpan={user?.role === 'hr_admin' ? 7 : 6}
+                    className="px-5 py-10 text-center text-slate-500"
+                  >
                     Memuat data karyawan...
                   </td>
                 </tr>
               ) : employees.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="px-5 py-10 text-center text-slate-500">
+                  <td
+                    colSpan={user?.role === 'hr_admin' ? 7 : 6}
+                    className="px-5 py-10 text-center text-slate-500"
+                  >
                     Tidak ada karyawan yang cocok.
                   </td>
                 </tr>
@@ -209,6 +280,18 @@ export default function EmployeesPage() {
                     <td className="px-5 py-3.5 text-right font-semibold text-slate-900">
                       {formatIDR(emp.base_salary)}
                     </td>
+                    {user?.role === 'hr_admin' && (
+                      <td className="px-5 py-3.5 text-right">
+                        <button
+                          type="button"
+                          onClick={() => openEditModal(emp)}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-100 cursor-pointer"
+                        >
+                          <Pencil className="w-3.5 h-3.5 text-indigo-600" />
+                          Edit
+                        </button>
+                      </td>
+                    )}
                   </tr>
                 ))
               )}
@@ -222,17 +305,22 @@ export default function EmployeesPage() {
         <div className="fixed inset-0 z-50 bg-slate-900/50 flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl max-w-lg w-full p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between">
-              <h3 className="text-lg font-bold text-slate-900">Tambah Karyawan Baru</h3>
+              <h3 className="text-lg font-bold text-slate-900">
+                {editingEmployee ? 'Edit Data Karyawan' : 'Tambah Karyawan Baru'}
+              </h3>
               <button
                 type="button"
-                onClick={() => setShowModal(false)}
+                onClick={() => {
+                  setShowModal(false);
+                  setEditingEmployee(null);
+                }}
                 className="p-1.5 rounded-lg text-slate-400 hover:bg-slate-100"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
 
-            <form onSubmit={handleCreate} className="space-y-3.5">
+            <form onSubmit={handleSubmitEmployee} className="space-y-3.5">
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-xs font-semibold text-slate-600 mb-1">
@@ -362,9 +450,10 @@ export default function EmployeesPage() {
                     Role Login
                   </label>
                   <select
+                    disabled={Boolean(editingEmployee)}
                     value={form.role}
                     onChange={(e) => setForm({ ...form, role: e.target.value })}
-                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white"
+                    className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm bg-white disabled:bg-slate-100 disabled:text-slate-500"
                   >
                     <option value="employee">Employee</option>
                     <option value="manager">Manager</option>
@@ -373,10 +462,82 @@ export default function EmployeesPage() {
                 </div>
               </div>
 
+              <div className="border-t border-slate-100 pt-3 space-y-3">
+                <p className="text-xs font-bold uppercase tracking-wide text-slate-500">
+                  Data Rekening, Pajak & BPJS (Opsional)
+                </p>
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      Nama Bank
+                    </label>
+                    <input
+                      placeholder="Bank Mandiri / BCA"
+                      value={form.bank_name}
+                      onChange={(e) => setForm({ ...form, bank_name: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      No. Rekening
+                    </label>
+                    <input
+                      placeholder="132000..."
+                      value={form.bank_account_number}
+                      onChange={(e) =>
+                        setForm({ ...form, bank_account_number: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                </div>
+                <div className="grid grid-cols-3 gap-3">
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      NPWP
+                    </label>
+                    <input
+                      placeholder="12.345.678..."
+                      value={form.npwp}
+                      onChange={(e) => setForm({ ...form, npwp: e.target.value })}
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      BPJS Kesehatan
+                    </label>
+                    <input
+                      value={form.bpjs_kesehatan_no}
+                      onChange={(e) =>
+                        setForm({ ...form, bpjs_kesehatan_no: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                  <div>
+                    <label className="block text-xs font-semibold text-slate-600 mb-1">
+                      BPJS Ketenagakerjaan
+                    </label>
+                    <input
+                      value={form.bpjs_ketenagakerjaan_no}
+                      onChange={(e) =>
+                        setForm({ ...form, bpjs_ketenagakerjaan_no: e.target.value })
+                      }
+                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm"
+                    />
+                  </div>
+                </div>
+              </div>
+
               <div className="flex justify-end gap-2 pt-3">
                 <button
                   type="button"
-                  onClick={() => setShowModal(false)}
+                  onClick={() => {
+                    setShowModal(false);
+                    setEditingEmployee(null);
+                  }}
                   className="px-4 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-700"
                 >
                   Batal
@@ -385,7 +546,7 @@ export default function EmployeesPage() {
                   type="submit"
                   className="px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold cursor-pointer"
                 >
-                  Simpan Karyawan
+                  {editingEmployee ? 'Simpan Perubahan' : 'Simpan Karyawan'}
                 </button>
               </div>
             </form>

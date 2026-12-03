@@ -13,6 +13,7 @@ class HomeShell extends StatefulWidget {
     required this.api,
     required this.user,
     this.employee,
+    this.defaultShift,
     required this.onEmployeeUpdated,
     required this.onLogout,
   });
@@ -20,6 +21,7 @@ class HomeShell extends StatefulWidget {
   final HrisApiClient api;
   final UserProfile user;
   final EmployeeProfile? employee;
+  final ShiftInfo? defaultShift;
   final void Function(EmployeeProfile updated) onEmployeeUpdated;
   final VoidCallback onLogout;
 
@@ -183,13 +185,40 @@ class _HomeShellState extends State<HomeShell>
                               ],
                             ),
                             alignment: Alignment.center,
-                            child: Text(
-                              _initials(displayName),
-                              style: const TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w800,
-                                fontSize: 15,
-                              ),
+                            child: Builder(
+                              builder: (context) {
+                                final avatarUrl = widget.api.resolveMediaUrl(
+                                  widget.employee?.avatarUrl,
+                                );
+                                if (avatarUrl != null) {
+                                  return ClipRRect(
+                                    borderRadius: BorderRadius.circular(14),
+                                    child: Image.network(
+                                      avatarUrl,
+                                      width: 42,
+                                      height: 42,
+                                      fit: BoxFit.cover,
+                                      errorBuilder: (context, error, stackTrace) =>
+                                          Text(
+                                        _initials(displayName),
+                                        style: const TextStyle(
+                                          color: Colors.white,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 15,
+                                        ),
+                                      ),
+                                    ),
+                                  );
+                                }
+                                return Text(
+                                  _initials(displayName),
+                                  style: const TextStyle(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w800,
+                                    fontSize: 15,
+                                  ),
+                                );
+                              },
                             ),
                           ),
                           Positioned(
@@ -280,6 +309,7 @@ class _HomeShellState extends State<HomeShell>
                 api: widget.api,
                 employeeName: displayName,
                 employeeId: widget.employee?.id,
+                defaultShift: widget.defaultShift,
               ),
               LeaveTab(api: widget.api),
               PayslipTab(

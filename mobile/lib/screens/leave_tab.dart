@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 import 'package:hris_mobile/models/hris_models.dart';
+import 'package:hris_mobile/screens/employee_badge_utils.dart';
+import 'package:hris_mobile/screens/holiday_calendar_sheet.dart';
 import 'package:hris_mobile/services/hris_api.dart';
 import 'package:hris_mobile/theme/app_theme.dart';
 
@@ -37,8 +39,8 @@ class _LeaveTabState extends State<LeaveTab> {
     try {
       final results = await Future.wait([
         widget.api.getLeaveTypes(),
-        widget.api.getLeaveBalances(),
-        widget.api.getLeaveRequests(),
+        widget.api.getLeaveBalances(mine: true),
+        widget.api.getLeaveRequests(mine: true),
         widget.api.getHolidays().catchError((_) => <HolidayItem>[]),
       ]);
       if (!mounted) return;
@@ -495,7 +497,9 @@ class _LeaveTabState extends State<LeaveTab> {
                 const gap = 10.0;
                 final cols = _balances.length == 1
                     ? 1
-                    : (_balances.length >= 3 && constraints.maxWidth >= 460)
+                    : (_balances.length >= 3 &&
+                          constraints.maxWidth >= 460 &&
+                          _balances.length != 4)
                     ? 3
                     : 2;
                 final standardWidth =
@@ -523,9 +527,12 @@ class _LeaveTabState extends State<LeaveTab> {
 
           if (_holidays.isNotEmpty) ...[
             const SizedBox(height: 20),
-            const SectionHeader(
+            SectionHeader(
               title: 'Hari Libur Nasional',
               subtitle: 'Jadwal libur resmi terdekat',
+              trailing: OpenCalendarLinkButton(
+                onTap: () => showHolidayCalendarSheet(context, _holidays),
+              ),
             ),
             const SizedBox(height: 10),
             Wrap(
@@ -534,51 +541,62 @@ class _LeaveTabState extends State<LeaveTab> {
               children: _holidays
                   .take(6)
                   .map(
-                    (h) => Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 11,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.white,
+                    (h) => Material(
+                      color: Colors.white,
+                      borderRadius: BorderRadius.circular(14),
+                      child: InkWell(
                         borderRadius: BorderRadius.circular(14),
-                        border: Border.all(color: AppColors.border),
-                      ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: AppColors.roseSoft,
-                              borderRadius: BorderRadius.circular(8),
-                            ),
-                            child: Text(
-                              _formatDate(h.holidayDate),
-                              style: const TextStyle(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: AppColors.rose,
-                              ),
-                            ),
+                        onTap: () => showHolidayCalendarSheet(
+                          context,
+                          _holidays,
+                          initialDate: parseEmployeeDate(h.holidayDate),
+                        ),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 11,
+                            vertical: 8,
                           ),
-                          const SizedBox(width: 8),
-                          Flexible(
-                            child: Text(
-                              h.name,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.ink,
-                              ),
-                            ),
+                          decoration: BoxDecoration(
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(color: AppColors.border),
                           ),
-                        ],
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: AppColors.roseSoft,
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  _formatDate(h.holidayDate),
+                                  style: const TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w700,
+                                    color: AppColors.rose,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Flexible(
+                                child: Text(
+                                  h.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w600,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                       ),
                     ),
                   )
@@ -659,8 +677,15 @@ class _LeaveQuotaCard extends StatelessWidget {
       AppColors.amberSoft,
       AppColors.skySoft,
     ];
+    const icons = [
+      Icons.event_available_rounded,
+      Icons.local_hospital_outlined,
+      Icons.favorite_outline_rounded,
+      Icons.event_note_rounded,
+    ];
     final accent = accents[index % accents.length];
     final softBg = softBgs[index % softBgs.length];
+    final iconData = icons[index % icons.length];
     final ratio = balance.allocatedDays > 0
         ? (balance.remainingDays / balance.allocatedDays).clamp(0.0, 1.0)
         : 0.0;
@@ -694,7 +719,7 @@ class _LeaveQuotaCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(9),
                 ),
                 child: Icon(
-                  Icons.event_available_rounded,
+                  iconData,
                   size: 15,
                   color: accent,
                 ),

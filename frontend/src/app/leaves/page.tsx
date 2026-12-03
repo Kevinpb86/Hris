@@ -129,8 +129,8 @@ export default function LeavesPage() {
       </div>
 
       {/* Quota Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        {balances.slice(0, 3).map((b) => (
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        {balances.map((b) => (
           <div
             key={b.id}
             className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs"

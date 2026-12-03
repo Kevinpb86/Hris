@@ -20,12 +20,14 @@ class AttendanceTab extends StatefulWidget {
     required this.api,
     required this.employeeName,
     this.employeeId,
+    this.defaultShift,
     this.locationProvider,
   });
 
   final HrisApiClient api;
   final String employeeName;
   final int? employeeId;
+  final ShiftInfo? defaultShift;
   final Future<DeviceLocation> Function()? locationProvider;
 
   @override
@@ -113,8 +115,10 @@ class _AttendanceTabState extends State<AttendanceTab> {
             enforceGeofence: true,
           ),
         ),
-        widget.api.getOvertimes().catchError((_) => <OvertimeRequest>[]),
-        widget.api.getCorrections().catchError((_) => <AttendanceCorrection>[]),
+        widget.api.getOvertimes(mine: true).catchError((_) => <OvertimeRequest>[]),
+        widget.api
+            .getCorrections(mine: true)
+            .catchError((_) => <AttendanceCorrection>[]),
         widget.api.getAnnouncements().catchError((_) => <AnnouncementItem>[]),
       ]);
       if (!mounted) return;
@@ -635,13 +639,16 @@ class _AttendanceTabState extends State<AttendanceTab> {
     }
   }
 
-  Future<void> _cancelOvertime(int id) async {
+  Future<void> _runCancelAction(
+    Future<void> Function() action,
+    String successMessage,
+  ) async {
     try {
-      await widget.api.cancelOvertime(id);
+      await action();
       if (!mounted) return;
       setState(() {
         _isError = false;
-        _feedback = 'Pengajuan lembur dibatalkan.';
+        _feedback = successMessage;
       });
       await _loadAll();
     } catch (err) {
@@ -652,6 +659,16 @@ class _AttendanceTabState extends State<AttendanceTab> {
       });
     }
   }
+
+  Future<void> _cancelOvertime(int id) => _runCancelAction(
+        () => widget.api.cancelOvertime(id),
+        'Pengajuan lembur dibatalkan.',
+      );
+
+  Future<void> _cancelCorrection(int id) => _runCancelAction(
+        () => widget.api.cancelCorrection(id),
+        'Pengajuan koreksi absensi dibatalkan.',
+      );
 
   static bool _isSameLocalDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
@@ -720,10 +737,29 @@ class _AttendanceTabState extends State<AttendanceTab> {
     return _formatFullIndoDate(parsed.toLocal(), includeWeekday: false);
   }
 
+  ShiftInfo get _activeShift => widget.defaultShift ?? ShiftInfo.standard;
+
   double _shiftProgress() {
-    final start = DateTime(_now.year, _now.month, _now.day, 8, 0);
-    final end = DateTime(_now.year, _now.month, _now.day, 17, 0);
+    final shift = _activeShift;
+    final start = DateTime(
+      _now.year,
+      _now.month,
+      _now.day,
+      shift.startHour,
+      shift.startMinute,
+    );
+    var end = DateTime(
+      _now.year,
+      _now.month,
+      _now.day,
+      shift.endHour,
+      shift.endMinute,
+    );
+    if (!end.isAfter(start)) {
+      end = end.add(const Duration(days: 1));
+    }
     final total = end.difference(start).inMinutes;
+    if (total <= 0) return 0.0;
     final elapsed = _now.difference(start).inMinutes;
     return (elapsed / total).clamp(0.0, 1.0);
   }
@@ -799,6 +835,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
               hasClockedIn: hasClockedIn,
               hasClockedOut: hasClockedOut,
               shiftProgress: _shiftProgress(),
+              shiftWindowLabel: _activeShift.windowLabel,
               selfieFileName: _selfieFile?.name,
               acting: _acting,
               onPickSelfie: _pickSelfie,
@@ -947,6 +984,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
             formattedDate: _formatShortIndoDate(ac.attendanceDate),
             timeRange:
                 '${_formatTime(ac.requestedClockIn)} → ${_formatTime(ac.requestedClockOut)}',
+            onCancel: () => _cancelCorrection(ac.id),
           ),
         )
         .toList();
@@ -1064,6 +1102,7 @@ class _AttendanceHeroCard extends StatelessWidget {
     required this.hasClockedIn,
     required this.hasClockedOut,
     required this.shiftProgress,
+    this.shiftWindowLabel = '08:00 - 17:00',
     required this.selfieFileName,
     required this.acting,
     required this.onPickSelfie,
@@ -1080,6 +1119,7 @@ class _AttendanceHeroCard extends StatelessWidget {
   final bool hasClockedIn;
   final bool hasClockedOut;
   final double shiftProgress;
+  final String shiftWindowLabel;
   final String? selfieFileName;
   final bool acting;
   final VoidCallback onPickSelfie;
@@ -1219,7 +1259,7 @@ class _AttendanceHeroCard extends StatelessWidget {
                 children: [
                   Expanded(
                     child: Text(
-                      'Progres Jam Kerja (08:00 - 17:00)',
+                      'Progres Jam Kerja ($shiftWindowLabel)',
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         color: Colors.white.withValues(alpha: 0.85),
@@ -2187,15 +2227,20 @@ class _CorrectionRequestCard extends StatelessWidget {
     required this.correction,
     required this.formattedDate,
     required this.timeRange,
+    this.onCancel,
   });
 
   final AttendanceCorrection correction;
   final String formattedDate;
   final String timeRange;
+  final VoidCallback? onCancel;
 
   @override
   Widget build(BuildContext context) {
     final style = AppStatusStyle.resolve(correction.status);
+    final canCancel = onCancel != null &&
+        (correction.status == 'pending_manager' ||
+            correction.status == 'pending_hr');
     return ModernCard(
       padding: const EdgeInsets.all(15),
       margin: const EdgeInsets.only(bottom: 10),
@@ -2245,6 +2290,35 @@ class _CorrectionRequestCard extends StatelessWidget {
           if (correction.decisionComment != null &&
               correction.decisionComment!.isNotEmpty)
             _ApprovalNoteBox(comment: correction.decisionComment!),
+          if (canCancel)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Align(
+                alignment: Alignment.centerRight,
+                child: Material(
+                  color: AppColors.roseSoft,
+                  borderRadius: BorderRadius.circular(11),
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(11),
+                    onTap: onCancel,
+                    child: const Padding(
+                      padding: EdgeInsets.symmetric(
+                        horizontal: 12,
+                        vertical: 7,
+                      ),
+                      child: Text(
+                        'Batalkan Pengajuan',
+                        style: TextStyle(
+                          color: AppColors.rose,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
         ],
       ),
     );
