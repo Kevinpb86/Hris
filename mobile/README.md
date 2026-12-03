@@ -1,17 +1,33 @@
-# hris_mobile
+# HRIS Mobile (`mobile/`)
 
-A new Flutter project.
+Aplikasi **Employee Self-Service (ESS)** berbasis **Flutter** untuk Android, Web Preview, dan Desktop.
 
-## Getting Started
+## Struktur Layar Utama (`lib/screens/`)
 
-This project is a starting point for a Flutter application.
+* `company_profile_screen.dart` — Halaman selamat datang dengan data dinamis dari `GET /api/v1/public/company-profile`.
+* `login_screen.dart` — Autentikasi JWT berikut pengaturan endpoint server API (`SharedPreferences`).
+* `home_shell.dart` — Navigasi utama 4 tab (*Absensi*, *Cuti*, *Slip Gaji*, *Profil*) dengan avatar user dan logout sesi server.
+* `attendance_tab.dart` — Absensi GPS + geofencing + selfie, progres shift dinamis (`default_shift`), pengajuan lembur, dan koreksi absensi (filter `?mine=true` & batal koreksi pending).
+* `leave_tab.dart` — Grid 2×2 saldo 4 kuota cuti (**Cuti Tahunan**, **Cuti Sakit**, **Cuti Menikah**, **Cuti Penting**), pengajuan cuti + lampiran, riwayat pengajuan, dan card **Hari Libur Nasional** dengan link **Buka Kalender**.
+* `payslip_tab.dart` — Kartu take home pay, toggle privasi nominal, filter periode, rincian komponen, dan unduh **PDF Slip Gaji** dari backend (`pdf_saver*.dart`).
+* `profile_tab.dart` — Hero ID Card, **Edit Profil Karyawan** (foto, nama, email login, HP, bank, NPWP, BPJS), **Ganti Password Akun**, daftar **Sesi Login Aktif**, feed **Notifikasi HRIS**, dan **Kalender Hari Libur** interaktif.
+* `digital_id_card_screen.dart` — Layar **Kartu Akses Karyawan Full-Screen** bergaya Access Pass dengan animasi flip 3D dan **QR Code verifikasi HMAC-SHA256** (`qr_flutter`).
+* `holiday_calendar_sheet.dart` — Sheet kalender bulanan interaktif 7-kolom untuk hari libur nasional & cuti bersama beserta tombol salin link Google Calendar.
 
-A few resources to get you started if this is your first Flutter project:
+## Konfigurasi Server Default (`lib/config/api_config.dart`)
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+* **Android Emulator:** `http://10.0.2.2:8080/api/v1`
+* **Flutter Web (Chrome/Edge):** `http://localhost:8080/api/v1`
+* **Desktop (Windows/macOS/Linux):** `http://127.0.0.1:8080/api/v1`
+* **Perangkat Fisik:** Atur lewat menu **Pengaturan Endpoint Server** di halaman Login.
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+## Menjalankan & Pengujian
+
+```bash
+flutter pub get
+flutter run                     # atau: flutter run -d chrome
+flutter analyze --no-pub
+flutter test --no-pub
+```
+
+Lihat juga dokumentasi utama di [../README.md](../README.md) dan daftar endpoint di [../docs/API.md](../docs/API.md).

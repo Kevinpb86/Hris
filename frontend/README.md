@@ -1,36 +1,37 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# HRIS Web Portal (`frontend/`)
 
-## Getting Started
+Portal web HRIS dibangun dengan **Next.js 16 (App Router)**, **React 19**, **TypeScript**, **Tailwind CSS**, dan **Recharts**.
 
-First, run the development server:
+## Environment Variable
 
-```bash
-npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+Salin `.env.example` menjadi `.env.local`:
+
+```env
+NEXT_PUBLIC_API_URL=http://localhost:8080/api/v1
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Halaman & Fitur
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+| Route | Menu | Akses | Fitur |
+| :--- | :--- | :--- | :--- |
+| `/` | Dashboard | `hr_admin`, `manager` | Ringkasan absensi harian, grafik departemen, dan persetujuan cepat. |
+| `/employees` | Karyawan | `hr_admin`, `manager` | Direktori karyawan, tambah & edit data bank, NPWP, BPJS (`hr_admin`). |
+| `/attendance` | Absensi | Semua | Check-in/out GPS + selfie, pengaturan geofence, pengajuan lembur & koreksi + batalkan pending. |
+| `/leaves` | Pengajuan Cuti | Semua | 4 kuota saldo cuti (`Tahunan`, `Sakit`, `Menikah`, `Penting`), ajukan cuti + lampiran, batalkan pending. |
+| `/my-payslips` | Slip Gaji Saya | Semua | Rincian gaji bersih, cetak PDF, dan tombol **Unduh PDF** dari backend. |
+| `/announcements` | Info & Hari Libur | Semua | Pengumuman HR serta card **Kalender Hari Libur** interaktif, link Google Calendar, dan unduh `.ics`. |
+| `/profile` | Profil Saya | Semua | Upload/hapus foto, **Edit Profil** (nama, email login, HP, bank, NPWP, BPJS), & ganti password. |
+| `/approvals` | Approval | `hr_admin`, `manager` | Persetujuan berjenjang cuti, lembur, & koreksi absensi. |
+| `/payroll` | Payroll | `hr_admin`, `manager` | Generate periode penggajian dan update status `approved` / `paid`. |
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+## Perintah Pengembangan & Pemeriksaan
 
-## Learn More
+```bash
+npm install
+npm run dev          # http://localhost:3000
+npm run lint         # ESLint check
+npx tsc --noEmit     # TypeScript typecheck
+npm run build        # Build produksi Next.js
+```
 
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+Lihat juga dokumentasi utama di [../README.md](../README.md) dan daftar API di [../docs/API.md](../docs/API.md).
