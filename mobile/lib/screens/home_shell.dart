@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:hris_mobile/models/hris_models.dart';
 import 'package:hris_mobile/screens/attendance_tab.dart';
+import 'package:hris_mobile/screens/digital_id_card_screen.dart';
 import 'package:hris_mobile/screens/leave_tab.dart';
 import 'package:hris_mobile/screens/payslip_tab.dart';
 import 'package:hris_mobile/screens/profile_tab.dart';
@@ -131,115 +132,122 @@ class _HomeShellState extends State<HomeShell>
   @override
   Widget build(BuildContext context) {
     final displayName = widget.employee?.fullName ?? widget.user.email;
-    final subtitle = widget.employee != null
-        ? '${widget.employee!.departmentName} · ${widget.employee!.positionTitle}'
-        : widget.user.role;
+    final department = widget.employee?.departmentName;
+    final position = widget.employee?.positionTitle ?? widget.user.role;
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
       appBar: PreferredSize(
-        preferredSize: const Size.fromHeight(76),
-        child: Container(
-          decoration: const BoxDecoration(
-            color: AppColors.surface,
-            border: Border(bottom: BorderSide(color: AppColors.border)),
-            boxShadow: [
-              BoxShadow(
-                color: Color(0x060F172A),
-                blurRadius: 10,
-                offset: Offset(0, 4),
-              ),
-            ],
-          ),
-          child: SafeArea(
-            bottom: false,
-            child: Center(
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 560),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
+        preferredSize: const Size.fromHeight(84),
+        child: SafeArea(
+          bottom: false,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 560),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.96),
+                    borderRadius: BorderRadius.circular(22),
+                    border: Border.all(color: AppColors.border),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Color(0x140F172A),
+                        blurRadius: 20,
+                        offset: Offset(0, 6),
+                      ),
+                    ],
+                  ),
                   child: Row(
                     children: [
-                      Stack(
-                        clipBehavior: Clip.none,
-                        children: [
-                          Container(
-                            width: 44,
-                            height: 44,
-                            decoration: BoxDecoration(
-                              gradient: const LinearGradient(
-                                begin: Alignment.topLeft,
-                                end: Alignment.bottomRight,
-                                colors: [
-                                  AppColors.primary,
-                                  AppColors.accentBlue,
+                      GestureDetector(
+                        onTap: () => _selectTab(3),
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Container(
+                              width: 42,
+                              height: 42,
+                              decoration: BoxDecoration(
+                                gradient: const LinearGradient(
+                                  begin: Alignment.topLeft,
+                                  end: Alignment.bottomRight,
+                                  colors: [
+                                    AppColors.primary,
+                                    AppColors.accentBlue,
+                                  ],
+                                ),
+                                borderRadius: BorderRadius.circular(14),
+                                boxShadow: const [
+                                  BoxShadow(
+                                    color: Color(0x284F46E5),
+                                    blurRadius: 10,
+                                    offset: Offset(0, 4),
+                                  ),
                                 ],
                               ),
-                              borderRadius: BorderRadius.circular(14),
-                              boxShadow: const [
-                                BoxShadow(
-                                  color: Color(0x284F46E5),
-                                  blurRadius: 10,
-                                  offset: Offset(0, 4),
-                                ),
-                              ],
-                            ),
-                            alignment: Alignment.center,
-                            child: Builder(
-                              builder: (context) {
-                                final avatarUrl = widget.api.resolveMediaUrl(
-                                  widget.employee?.avatarUrl,
-                                );
-                                if (avatarUrl != null) {
-                                  return ClipRRect(
-                                    borderRadius: BorderRadius.circular(14),
-                                    child: Image.network(
-                                      avatarUrl,
-                                      width: 42,
-                                      height: 42,
-                                      fit: BoxFit.cover,
-                                      errorBuilder: (context, error, stackTrace) =>
-                                          Text(
-                                        _initials(displayName),
-                                        style: const TextStyle(
-                                          color: Colors.white,
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 15,
+                              alignment: Alignment.center,
+                              child: Builder(
+                                builder: (context) {
+                                  final avatarUrl = widget.api.resolveMediaUrl(
+                                    widget.employee?.avatarUrl,
+                                  );
+                                  if (avatarUrl != null) {
+                                    return ClipRRect(
+                                      borderRadius: BorderRadius.circular(14),
+                                      child: Image.network(
+                                        avatarUrl,
+                                        width: 40,
+                                        height: 40,
+                                        fit: BoxFit.cover,
+                                        errorBuilder: (context, error, stack) =>
+                                            Text(
+                                          _initials(displayName),
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 14.5,
+                                          ),
                                         ),
                                       ),
+                                    );
+                                  }
+                                  return Text(
+                                    _initials(displayName),
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 14.5,
                                     ),
                                   );
-                                }
-                                return Text(
-                                  _initials(displayName),
-                                  style: const TextStyle(
-                                    color: Colors.white,
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 15,
-                                  ),
-                                );
-                              },
+                                },
+                              ),
                             ),
-                          ),
-                          Positioned(
-                            right: -2,
-                            bottom: -2,
-                            child: Container(
-                              width: 13,
-                              height: 13,
-                              decoration: BoxDecoration(
-                                color: AppColors.emerald,
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white,
-                                  width: 2,
+                            Positioned(
+                              right: -2,
+                              bottom: -2,
+                              child: Container(
+                                width: 12,
+                                height: 12,
+                                decoration: BoxDecoration(
+                                  color: AppColors.emerald,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white,
+                                    width: 2,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(width: 11),
                       Expanded(
                         child: Column(
                           mainAxisAlignment: MainAxisAlignment.center,
@@ -250,40 +258,98 @@ class _HomeShellState extends State<HomeShell>
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
-                                fontSize: 15.5,
+                                fontSize: 14.5,
                                 fontWeight: FontWeight.w800,
                                 color: AppColors.ink,
                                 letterSpacing: -0.2,
                               ),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              subtitle,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontSize: 11.5,
-                                fontWeight: FontWeight.w500,
-                                color: AppColors.inkMuted,
-                              ),
+                            const SizedBox(height: 3),
+                            Row(
+                              children: [
+                                if (department != null &&
+                                    department.trim().isNotEmpty) ...[
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 6,
+                                      vertical: 2,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: AppColors.primarySoft,
+                                      borderRadius: BorderRadius.circular(6),
+                                    ),
+                                    child: Text(
+                                      department,
+                                      style: const TextStyle(
+                                        fontSize: 10,
+                                        fontWeight: FontWeight.w700,
+                                        color: AppColors.primary,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                ],
+                                Flexible(
+                                  child: Text(
+                                    position,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w500,
+                                      color: AppColors.inkMuted,
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
                           ],
                         ),
                       ),
-                      const SizedBox(width: 8),
-                      Material(
-                        color: AppColors.roseSoft,
-                        borderRadius: BorderRadius.circular(13),
-                        child: InkWell(
-                          borderRadius: BorderRadius.circular(13),
-                          onTap: _confirmLogout,
-                          child: const SizedBox(
-                            width: 40,
-                            height: 40,
-                            child: Icon(
-                              Icons.logout_rounded,
-                              size: 18,
-                              color: AppColors.rose,
+                      const SizedBox(width: 6),
+                      Tooltip(
+                        message: 'Kartu ID Digital',
+                        child: Material(
+                          color: AppColors.primarySoft,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: () => Navigator.of(context).push(
+                              DigitalIdCardScreen.route(
+                                api: widget.api,
+                                user: widget.user,
+                                employee: widget.employee,
+                              ),
+                            ),
+                            child: const SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: Icon(
+                                Icons.qr_code_2_rounded,
+                                size: 18,
+                                color: AppColors.primary,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Tooltip(
+                        message: 'Keluar Akun',
+                        child: Material(
+                          color: AppColors.roseSoft,
+                          borderRadius: BorderRadius.circular(12),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(12),
+                            onTap: _confirmLogout,
+                            child: const SizedBox(
+                              width: 36,
+                              height: 36,
+                              child: Icon(
+                                Icons.logout_rounded,
+                                size: 17,
+                                color: AppColors.rose,
+                              ),
                             ),
                           ),
                         ),

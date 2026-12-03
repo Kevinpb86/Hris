@@ -3,6 +3,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:hris_mobile/models/hris_models.dart';
 import 'package:hris_mobile/screens/digital_id_card_screen.dart';
+import 'package:hris_mobile/screens/edit_profile_screen.dart';
 import 'package:hris_mobile/screens/employee_badge_utils.dart';
 import 'package:hris_mobile/screens/holiday_calendar_sheet.dart';
 import 'package:hris_mobile/services/hris_api.dart';
@@ -291,36 +292,34 @@ class _ProfileTabState extends State<ProfileTab> {
     );
   }
 
-  Future<void> _openEditProfileModal() async {
-    final updatedProfile = await showModalBottomSheet<EmployeeProfile>(
-      context: context,
-      isScrollControlled: true,
-      backgroundColor: Colors.white,
-      sheetAnimationStyle: const AnimationStyle(
-        duration: Duration(milliseconds: 300),
-        reverseDuration: Duration(milliseconds: 220),
-        curve: Curves.easeOutCubic,
-        reverseCurve: Curves.easeInCubic,
-      ),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
-      ),
-      builder: (sheetCtx) => _EditProfileSheet(
+  Future<void> _openEditProfileScreen({
+    EditProfileSection initialSection = EditProfileSection.personal,
+  }) async {
+    final result = await Navigator.of(context).push<EditProfileResult>(
+      EditProfileScreen.route(
         api: widget.api,
         user: widget.user,
         employee: widget.employee,
+        initialSection: initialSection,
         onPickAndUploadAvatar: _pickAndUploadAvatarFile,
       ),
     );
 
-    if (updatedProfile != null && mounted) {
-      widget.onEmployeeUpdated(updatedProfile);
-      _phoneCtrl.text = updatedProfile.phone ?? '';
-      setState(() {
-        _isError = false;
-        _feedback = 'Profil karyawan berhasil diperbarui.';
-      });
+    if (result == null || !mounted) return;
+    if (result.employee != null) {
+      widget.onEmployeeUpdated(result.employee!);
+      _phoneCtrl.text = result.employee!.phone ?? '';
     }
+    setState(() {
+      _isError = false;
+      if (result.employee != null && result.passwordChanged) {
+        _feedback = 'Profil dan password akun berhasil diperbarui.';
+      } else if (result.passwordChanged) {
+        _feedback = 'Password akun berhasil diperbarui.';
+      } else {
+        _feedback = 'Profil karyawan berhasil diperbarui.';
+      }
+    });
   }
 
   Future<void> _openPasswordModal() async {
@@ -730,7 +729,7 @@ class _ProfileTabState extends State<ProfileTab> {
                   ),
                   const SizedBox(width: 8),
                   FilledButton.icon(
-                    onPressed: _openEditProfileModal,
+                    onPressed: () => _openEditProfileScreen(),
                     style: FilledButton.styleFrom(
                       backgroundColor: AppColors.primary,
                       foregroundColor: Colors.white,
@@ -1024,7 +1023,7 @@ class _ProfileTabState extends State<ProfileTab> {
                     borderRadius: BorderRadius.circular(16),
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      onTap: _openEditProfileModal,
+                      onTap: () => _openEditProfileScreen(),
                       child: Container(
                         padding: const EdgeInsets.all(13),
                         decoration: BoxDecoration(
@@ -2373,416 +2372,6 @@ class _HolidayRow extends StatelessWidget {
               fgColor: AppColors.inkMuted,
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _EditProfileSheet extends StatefulWidget {
-  const _EditProfileSheet({
-    required this.api,
-    required this.user,
-    this.employee,
-    required this.onPickAndUploadAvatar,
-  });
-
-  final HrisApiClient api;
-  final UserProfile user;
-  final EmployeeProfile? employee;
-  final Future<String?> Function() onPickAndUploadAvatar;
-
-  @override
-  State<_EditProfileSheet> createState() => _EditProfileSheetState();
-}
-
-class _EditProfileSheetState extends State<_EditProfileSheet> {
-  late final TextEditingController _nameCtrl;
-  late final TextEditingController _emailCtrl;
-  late final TextEditingController _phoneCtrl;
-  late final TextEditingController _bankNameCtrl;
-  late final TextEditingController _bankAccCtrl;
-  late final TextEditingController _npwpCtrl;
-  late final TextEditingController _bpjsKesCtrl;
-  late final TextEditingController _bpjsTkCtrl;
-
-  String? _pendingAvatarUrl;
-  bool _uploadingPhoto = false;
-  bool _submitting = false;
-  String? _modalError;
-
-  @override
-  void initState() {
-    super.initState();
-    final emp = widget.employee;
-    _nameCtrl = TextEditingController(text: emp?.fullName ?? '');
-    _emailCtrl = TextEditingController(text: emp?.email ?? widget.user.email);
-    _phoneCtrl = TextEditingController(text: emp?.phone ?? '');
-    _bankNameCtrl = TextEditingController(text: emp?.bankName ?? '');
-    _bankAccCtrl = TextEditingController(text: emp?.bankAccountNumber ?? '');
-    _npwpCtrl = TextEditingController(text: emp?.npwp ?? '');
-    _bpjsKesCtrl = TextEditingController(text: emp?.bpjsKesehatanNo ?? '');
-    _bpjsTkCtrl = TextEditingController(
-      text: emp?.bpjsKetenagakerjaanNo ?? '',
-    );
-    _pendingAvatarUrl = emp?.avatarUrl;
-  }
-
-  @override
-  void dispose() {
-    _nameCtrl.dispose();
-    _emailCtrl.dispose();
-    _phoneCtrl.dispose();
-    _bankNameCtrl.dispose();
-    _bankAccCtrl.dispose();
-    _npwpCtrl.dispose();
-    _bpjsKesCtrl.dispose();
-    _bpjsTkCtrl.dispose();
-    super.dispose();
-  }
-
-  Future<void> _pickPhoto() async {
-    setState(() {
-      _uploadingPhoto = true;
-      _modalError = null;
-    });
-    try {
-      final uploaded = await widget.onPickAndUploadAvatar();
-      if (!mounted) return;
-      if (uploaded != null) {
-        setState(() => _pendingAvatarUrl = uploaded);
-      }
-    } catch (err) {
-      if (!mounted) return;
-      setState(() => _modalError = err.toString());
-    } finally {
-      if (mounted) {
-        setState(() => _uploadingPhoto = false);
-      }
-    }
-  }
-
-  Future<void> _submit() async {
-    final fullName = _nameCtrl.text.trim();
-    final email = _emailCtrl.text.trim();
-    final phone = _phoneCtrl.text.trim();
-    if (fullName.length < 2) {
-      setState(() => _modalError = 'Nama lengkap minimal 2 karakter.');
-      return;
-    }
-    if (!email.contains('@') || !email.contains('.')) {
-      setState(() => _modalError = 'Format email tidak valid.');
-      return;
-    }
-    if (phone.isNotEmpty && phone.length < 6) {
-      setState(() => _modalError = 'Nomor HP minimal 6 karakter.');
-      return;
-    }
-
-    setState(() {
-      _submitting = true;
-      _modalError = null;
-    });
-    try {
-      final saved = await widget.api.updateProfile(
-        fullName: fullName,
-        email: email,
-        phone: phone,
-        avatarUrl: _pendingAvatarUrl,
-        bankName: _bankNameCtrl.text.trim(),
-        bankAccountNumber: _bankAccCtrl.text.trim(),
-        npwp: _npwpCtrl.text.trim(),
-        bpjsKesehatanNo: _bpjsKesCtrl.text.trim(),
-        bpjsKetenagakerjaanNo: _bpjsTkCtrl.text.trim(),
-      );
-      if (mounted) {
-        Navigator.of(context).pop(saved);
-      }
-    } catch (err) {
-      if (!mounted) return;
-      setState(() {
-        _modalError = err.toString();
-        _submitting = false;
-      });
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final previewUrl = widget.api.resolveMediaUrl(_pendingAvatarUrl);
-    final previewName = _nameCtrl.text.trim().isNotEmpty
-        ? _nameCtrl.text.trim()
-        : (widget.employee?.fullName ?? widget.user.email);
-
-    return SafeArea(
-      top: false,
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(
-          20,
-          12,
-          20,
-          MediaQuery.of(context).viewInsets.bottom + 22,
-        ),
-        child: SingleChildScrollView(
-          physics: const BouncingScrollPhysics(),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: AppColors.border,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Container(
-                    width: 42,
-                    height: 42,
-                    decoration: BoxDecoration(
-                      color: AppColors.primarySoft,
-                      borderRadius: BorderRadius.circular(13),
-                    ),
-                    child: const Icon(
-                      Icons.manage_accounts_outlined,
-                      color: AppColors.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  const Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Edit Profil Karyawan',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 17,
-                            fontWeight: FontWeight.w800,
-                            color: AppColors.ink,
-                          ),
-                        ),
-                        Text(
-                          'Ubah foto, nama, email login, HP & rekening',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 12,
-                            color: AppColors.inkMuted,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 16),
-              if (_modalError != null)
-                FeedbackBanner(
-                  message: _modalError!,
-                  isError: true,
-                  onDismiss: () => setState(() => _modalError = null),
-                ),
-
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: AppColors.surfaceMuted,
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: AppColors.border),
-                ),
-                child: Row(
-                  children: [
-                    EmployeeAvatarTile(
-                      size: 52,
-                      radius: 15,
-                      initials: employeeInitials(previewName),
-                      avatarUrl: previewUrl,
-                      fontSize: 17,
-                      loading: _uploadingPhoto,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'Foto Profil',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: FontWeight.w800,
-                              color: AppColors.ink,
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 6,
-                            children: [
-                              OutlinedButton.icon(
-                                onPressed: _uploadingPhoto ? null : _pickPhoto,
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 10,
-                                    vertical: 6,
-                                  ),
-                                  minimumSize: Size.zero,
-                                  tapTargetSize:
-                                      MaterialTapTargetSize.shrinkWrap,
-                                ),
-                                icon: const Icon(
-                                  Icons.photo_camera_outlined,
-                                  size: 14,
-                                ),
-                                label: Text(
-                                  _uploadingPhoto
-                                      ? 'Mengunggah...'
-                                      : 'Pilih Foto',
-                                  style: const TextStyle(fontSize: 11.5),
-                                ),
-                              ),
-                              if (_pendingAvatarUrl != null &&
-                                  _pendingAvatarUrl!.isNotEmpty)
-                                TextButton(
-                                  onPressed: _uploadingPhoto
-                                      ? null
-                                      : () => setState(
-                                          () => _pendingAvatarUrl = '',
-                                        ),
-                                  style: TextButton.styleFrom(
-                                    foregroundColor: AppColors.rose,
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 6,
-                                    ),
-                                    minimumSize: Size.zero,
-                                    tapTargetSize:
-                                        MaterialTapTargetSize.shrinkWrap,
-                                  ),
-                                  child: const Text(
-                                    'Hapus',
-                                    style: TextStyle(
-                                      fontSize: 11.5,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 12),
-
-              TextField(
-                controller: _nameCtrl,
-                textCapitalization: TextCapitalization.words,
-                decoration: const InputDecoration(
-                  labelText: 'Nama Lengkap',
-                  prefixIcon: Icon(Icons.person_outline_rounded),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _emailCtrl,
-                keyboardType: TextInputType.emailAddress,
-                decoration: const InputDecoration(
-                  labelText: 'Email Login & Perusahaan',
-                  prefixIcon: Icon(Icons.alternate_email_rounded),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(
-                  labelText: 'Nomor HP / WhatsApp',
-                  hintText: '0812xxxxxxxx',
-                  prefixIcon: Icon(Icons.phone_outlined),
-                ),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _bankNameCtrl,
-                      decoration: const InputDecoration(
-                        labelText: 'Nama Bank',
-                        hintText: 'BCA / Mandiri',
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: TextField(
-                      controller: _bankAccCtrl,
-                      keyboardType: TextInputType.number,
-                      decoration: const InputDecoration(
-                        labelText: 'No. Rekening',
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _npwpCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'NPWP',
-                  prefixIcon: Icon(Icons.badge_outlined),
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _bpjsKesCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'No. BPJS Kesehatan',
-                ),
-              ),
-              const SizedBox(height: 10),
-              TextField(
-                controller: _bpjsTkCtrl,
-                decoration: const InputDecoration(
-                  labelText: 'No. BPJS Ketenagakerjaan',
-                ),
-              ),
-              const SizedBox(height: 16),
-
-              Row(
-                children: [
-                  TextButton(
-                    onPressed: _submitting
-                        ? null
-                        : () => Navigator.of(context).pop(),
-                    child: const Text('Batal'),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    child: GradientActionButton(
-                      label: 'Simpan Profil',
-                      icon: Icons.check_rounded,
-                      loading: _submitting,
-                      height: 46,
-                      onPressed: _submit,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
         ),
       ),
     );

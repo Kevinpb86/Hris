@@ -2,10 +2,12 @@ import 'dart:typed_data';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:hris_mobile/main.dart';
 import 'package:hris_mobile/models/hris_models.dart';
 import 'package:hris_mobile/screens/attendance_tab.dart';
 import 'package:hris_mobile/screens/company_profile_screen.dart';
+import 'package:hris_mobile/screens/edit_profile_screen.dart';
 import 'package:hris_mobile/screens/home_shell.dart';
 import 'package:hris_mobile/screens/login_screen.dart';
 import 'package:hris_mobile/screens/payslip_tab.dart';
@@ -134,6 +136,18 @@ class _FakeHrisApiClient extends HrisApiClient {
 
   @override
   Future<void> markAllNotificationsRead() async {}
+
+  String? lastChangedOldPassword;
+  String? lastChangedNewPassword;
+
+  @override
+  Future<void> changePassword(
+    String currentPassword,
+    String newPassword,
+  ) async {
+    lastChangedOldPassword = currentPassword;
+    lastChangedNewPassword = newPassword;
+  }
 
   @override
   Future<Uint8List> getPayslipPdfBytes(int payrollId) async =>
@@ -938,20 +952,37 @@ void main() {
       expect(find.text('BCA · ••••7890'), findsOneWidget);
       expect(find.text('12.345.678.9-012.000'), findsNothing);
 
-      // Open unified Edit Profil modal from Biodata
+      // Open unified full-screen EditProfileScreen from Biodata
       expect(find.text('Edit Profil'), findsOneWidget);
       await tester.ensureVisible(find.text('Edit Profil'));
       await tester.tap(find.text('Edit Profil'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 300));
       expect(find.text('Edit Profil Karyawan'), findsOneWidget);
+      expect(find.text('Identitas & Kontak Akun'), findsOneWidget);
       expect(find.text('Pilih Foto'), findsOneWidget);
+      expect(find.text('Data Diri'), findsOneWidget);
+      expect(find.text('Payroll & Pajak'), findsOneWidget);
+      expect(find.text('Password'), findsOneWidget);
+      expect(find.text('Tersimpan'), findsOneWidget);
       expect(find.text('Simpan Profil'), findsOneWidget);
 
       await tester.enterText(
         find.widgetWithText(TextField, 'Email Login & Perusahaan'),
         'fajar.baru@hris.local',
       );
+      await tester.pump();
+      expect(find.text('1 diubah'), findsOneWidget);
+
+      // Verify switching to Payroll & Pajak + selecting bank chip
+      await tester.tap(find.text('Payroll & Pajak'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.text('Rekening Payroll & Pajak'), findsOneWidget);
+      await tester.tap(find.text('Mandiri'));
+      await tester.pump();
+      expect(find.text('2 diubah'), findsOneWidget);
+
       await tester.ensureVisible(find.text('Simpan Profil'));
       await tester.tap(find.text('Simpan Profil'));
       await tester.pump();
@@ -970,7 +1001,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Samarkan'), findsOneWidget);
-      expect(find.text('BCA · 1234567890'), findsOneWidget);
+      expect(find.text('Mandiri · 1234567890'), findsOneWidget);
       expect(find.text('12.345.678.9-012.000'), findsOneWidget);
 
       // Switch to Keamanan tab and open Password modal
@@ -1058,6 +1089,196 @@ void main() {
       expect(find.text('Kartu Akses Karyawan'), findsNothing);
     },
   );
+
+  testWidgets(
+    'EditProfileScreen supports photo upload/remove, strength meter, and password change',
+    (tester) async {
+      final api = _FakeHrisApiClient();
+      const user = UserProfile(
+        id: 1,
+        email: 'fajar@hris.local',
+        role: 'employee',
+        isActive: true,
+      );
+      const employee = EmployeeProfile(
+        id: 10,
+        employeeCode: 'EMP-010',
+        fullName: 'Fajar Nugroho',
+        email: 'fajar@hris.local',
+        phone: '08123456789',
+        departmentName: 'Engineering',
+        positionTitle: 'Backend Engineer (Go)',
+        bankName: 'BCA',
+        bankAccountNumber: '1234567890',
+      );
+
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      EditProfileResult? returnedResult;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(
+            builder: (ctx) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () async {
+                    final res = await Navigator.of(ctx).push<EditProfileResult>(
+                      EditProfileScreen.route(
+                        api: api,
+                        user: user,
+                        employee: employee,
+                        onPickAndUploadAvatar: () async =>
+                            '/uploads/avatar-new.jpg',
+                      ),
+                    );
+                    returnedResult = res;
+                  },
+                  child: const Text('Buka Edit'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+
+      await tester.tap(find.text('Buka Edit'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 320));
+
+      expect(find.text('Edit Profil Karyawan'), findsOneWidget);
+      expect(find.text('Data Kepegawaian (Dikelola HR)'), findsOneWidget);
+
+      // Upload new photo -> shows Hapus button & increments dirty badge
+      await tester.tap(find.text('Pilih Foto'));
+      await tester.pump();
+      expect(find.text('Hapus'), findsOneWidget);
+      expect(find.text('1 diubah'), findsOneWidget);
+
+      // Switch to Password tab and verify live strength meter + changePassword
+      await tester.tap(find.text('Password'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+      expect(find.text('Ganti Password Akun'), findsOneWidget);
+      expect(find.text('Belum diisi'), findsOneWidget);
+
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Password Saat Ini'),
+        'OldPass123',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Password Baru (min. 8 karakter)'),
+        'Nusantara#2026',
+      );
+      await tester.enterText(
+        find.widgetWithText(TextField, 'Konfirmasi Password Baru'),
+        'Nusantara#2026',
+      );
+      await tester.pump();
+
+      expect(find.text('Sangat Kuat'), findsOneWidget);
+      expect(find.text('✓ Konfirmasi password cocok'), findsOneWidget);
+
+      await tester.tap(find.text('Simpan Profil'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 320));
+
+      expect(returnedResult, isNotNull);
+      expect(returnedResult!.passwordChanged, isTrue);
+      expect(returnedResult!.employee?.avatarUrl, '/uploads/avatar-new.jpg');
+      expect(api.lastChangedOldPassword, 'OldPass123');
+      expect(api.lastChangedNewPassword, 'Nusantara#2026');
+    },
+  );
+
+  testWidgets(
+    'AttendanceTab selfie picker supports camera and rejects gallery photos older than 1 day',
+    (tester) async {
+      final api = _ClockInFlowApiClient(clockInAt: DateTime.now());
+      var returnOldGallery = true;
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AttendanceTab(
+              api: api,
+              employeeName: 'Fajar Nugroho',
+              employeeId: 10,
+              selfiePicker: (source) async {
+                if (source == ImageSource.gallery) {
+                  return _FakeSelfieXFile(
+                    name: returnOldGallery
+                        ? 'old-gallery.jpg'
+                        : 'fresh-gallery.jpg',
+                    modifiedAt: returnOldGallery
+                        ? DateTime.now().subtract(const Duration(days: 2))
+                        : DateTime.now().subtract(const Duration(hours: 2)),
+                  );
+                }
+                return _FakeSelfieXFile(
+                  name: 'camera-selfie.jpg',
+                  modifiedAt: DateTime.now(),
+                );
+              },
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // 1. Pick from gallery with photo > 1 day old -> rejected
+      await tester.tap(find.text('Ambil Selfie Check-In (Opsional)'));
+      await tester.pumpAndSettle();
+      expect(find.text('Pilih Sumber Foto Selfie'), findsOneWidget);
+      await tester.tap(find.text('Pilih dari Galeri'));
+      await tester.pumpAndSettle();
+
+      expect(
+        find.textContaining('Foto dari galeri sudah lebih dari 1 hari'),
+        findsOneWidget,
+      );
+      expect(find.text('Selfie siap: old-gallery.jpg'), findsNothing);
+
+      // 2. Pick from gallery with photo <= 1 day old -> accepted
+      returnOldGallery = false;
+      await tester.ensureVisible(find.text('Ambil Selfie Check-In (Opsional)'));
+      await tester.pump();
+      await tester.tap(find.text('Ambil Selfie Check-In (Opsional)'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Pilih dari Galeri'));
+      await tester.pumpAndSettle();
+      await tester.pump();
+
+      expect(find.text('Selfie siap: fresh-gallery.jpg'), findsOneWidget);
+    },
+  );
+}
+
+class _FakeSelfieXFile extends XFile {
+  _FakeSelfieXFile({
+    required String name,
+    required DateTime modifiedAt,
+  })  : _fileName = name,
+        _modifiedAt = modifiedAt,
+        super.fromData(Uint8List.fromList([1, 2, 3]), name: name);
+
+  final String _fileName;
+  final DateTime _modifiedAt;
+
+  @override
+  String get name => _fileName;
+
+  @override
+  Future<DateTime> lastModified() async => _modifiedAt;
 }
 
 class _PayslipMockApiClient extends _FakeHrisApiClient {

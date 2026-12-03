@@ -10,7 +10,8 @@ Aplikasi **Employee Self-Service (ESS)** berbasis **Flutter** untuk Android, Web
 * `attendance_tab.dart` — Absensi GPS + geofencing + selfie, progres shift dinamis (`default_shift`), pengajuan lembur, dan koreksi absensi (filter `?mine=true` & batal koreksi pending).
 * `leave_tab.dart` — Grid 2×2 saldo 4 kuota cuti (**Cuti Tahunan**, **Cuti Sakit**, **Cuti Menikah**, **Cuti Penting**), pengajuan cuti + lampiran, riwayat pengajuan, dan card **Hari Libur Nasional** dengan link **Buka Kalender**.
 * `payslip_tab.dart` — Kartu take home pay, toggle privasi nominal, filter periode, rincian komponen, dan unduh **PDF Slip Gaji** dari backend (`pdf_saver*.dart`).
-* `profile_tab.dart` — Hero ID Card, **Edit Profil Karyawan** (foto, nama, email login, HP, bank, NPWP, BPJS), **Ganti Password Akun**, daftar **Sesi Login Aktif**, feed **Notifikasi HRIS**, dan **Kalender Hari Libur** interaktif.
+* `profile_tab.dart` — Hero ID Card, **Ganti Password Akun**, daftar **Sesi Login Aktif**, feed **Notifikasi HRIS**, serta akses menuju **Edit Profil Karyawan**, **Kartu ID Digital**, dan **Kalender Hari Libur**.
+* `edit_profile_screen.dart` — Halaman penuh **Edit Profil Karyawan** dengan kartu foto hero, 3 tab (*Data Diri*, *Payroll & Pajak*, *Password*), preset bank cepat, indikator kekuatan password, dan pembaruan profil + password terpadu.
 * `digital_id_card_screen.dart` — Layar **Kartu Akses Karyawan Full-Screen** bergaya Access Pass dengan animasi flip 3D dan **QR Code verifikasi HMAC-SHA256** (`qr_flutter`).
 * `holiday_calendar_sheet.dart` — Sheet kalender bulanan interaktif 7-kolom untuk hari libur nasional & cuti bersama beserta tombol salin link Google Calendar.
 

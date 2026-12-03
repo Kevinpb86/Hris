@@ -22,6 +22,7 @@ class AttendanceTab extends StatefulWidget {
     this.employeeId,
     this.defaultShift,
     this.locationProvider,
+    this.selfiePicker,
   });
 
   final HrisApiClient api;
@@ -29,6 +30,7 @@ class AttendanceTab extends StatefulWidget {
   final int? employeeId;
   final ShiftInfo? defaultShift;
   final Future<DeviceLocation> Function()? locationProvider;
+  final Future<XFile?> Function(ImageSource source)? selfiePicker;
 
   @override
   State<AttendanceTab> createState() => _AttendanceTabState();
@@ -115,7 +117,9 @@ class _AttendanceTabState extends State<AttendanceTab> {
             enforceGeofence: true,
           ),
         ),
-        widget.api.getOvertimes(mine: true).catchError((_) => <OvertimeRequest>[]),
+        widget.api
+            .getOvertimes(mine: true)
+            .catchError((_) => <OvertimeRequest>[]),
         widget.api
             .getCorrections(mine: true)
             .catchError((_) => <AttendanceCorrection>[]),
@@ -171,9 +175,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
     _sessionTodayRecord = record;
     final next = List<AttendanceRecord>.from(_records);
     final idx = next.indexWhere(
-      (r) =>
-          (record.id > 0 && r.id == record.id) ||
-          _isRecordForDay(r, _now),
+      (r) => (record.id > 0 && r.id == record.id) || _isRecordForDay(r, _now),
     );
     if (idx >= 0) {
       next[idx] = record;
@@ -184,16 +186,139 @@ class _AttendanceTabState extends State<AttendanceTab> {
   }
 
   Future<void> _pickSelfie() async {
+    final source = await showModalBottomSheet<ImageSource>(
+      context: context,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: AppColors.border,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 14),
+              const Text(
+                'Pilih Sumber Foto Selfie',
+                style: TextStyle(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w800,
+                  color: AppColors.ink,
+                ),
+              ),
+              const SizedBox(height: 4),
+              const Text(
+                'Foto dari galeri hanya berlaku maksimal 1 hari terakhir.',
+                style: TextStyle(fontSize: 12, color: AppColors.inkMuted),
+              ),
+              const SizedBox(height: 14),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: AppColors.border),
+                ),
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.primarySoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.camera_alt_rounded,
+                    color: AppColors.primary,
+                    size: 20,
+                  ),
+                ),
+                title: const Text(
+                  'Ambil Foto Langsung',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'Gunakan kamera secara langsung saat check-in',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+                ),
+                onTap: () => Navigator.of(ctx).pop(ImageSource.camera),
+              ),
+              const SizedBox(height: 10),
+              ListTile(
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  side: const BorderSide(color: AppColors.border),
+                ),
+                leading: Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: AppColors.emeraldSoft,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const Icon(
+                    Icons.photo_library_outlined,
+                    color: AppColors.emerald,
+                    size: 20,
+                  ),
+                ),
+                title: const Text(
+                  'Pilih dari Galeri',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                ),
+                subtitle: const Text(
+                  'Maksimal usia foto 1 hari (24 jam)',
+                  style: TextStyle(fontSize: 11.5, color: AppColors.inkMuted),
+                ),
+                onTap: () => Navigator.of(ctx).pop(ImageSource.gallery),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (source == null || !mounted) return;
+
     try {
-      final picker = ImagePicker();
-      final picked = await picker.pickImage(
-        source: kIsWeb ? ImageSource.gallery : ImageSource.camera,
-        imageQuality: 70,
-        maxWidth: 1080,
-      );
-      if (picked != null && mounted) {
-        setState(() => _selfieFile = picked);
+      final picked = widget.selfiePicker != null
+          ? await widget.selfiePicker!(source)
+          : await ImagePicker().pickImage(
+              source: (kIsWeb && source == ImageSource.camera)
+                  ? ImageSource.gallery
+                  : source,
+              imageQuality: 70,
+              maxWidth: 1080,
+            );
+      if (picked == null || !mounted) return;
+
+      if (source == ImageSource.gallery) {
+        final modifiedAt = await picked.lastModified();
+        if (!mounted) return;
+        if (DateTime.now().difference(modifiedAt) > const Duration(hours: 24)) {
+          setState(() {
+            _isError = true;
+            _feedback =
+                'Foto dari galeri sudah lebih dari 1 hari. Gunakan kamera atau pilih foto terbaru (maks. 24 jam).';
+          });
+          return;
+        }
       }
+
+      setState(() {
+        _isError = false;
+        _feedback = null;
+        _selfieFile = picked;
+      });
     } catch (err) {
       if (!mounted) return;
       setState(() {
@@ -661,14 +786,14 @@ class _AttendanceTabState extends State<AttendanceTab> {
   }
 
   Future<void> _cancelOvertime(int id) => _runCancelAction(
-        () => widget.api.cancelOvertime(id),
-        'Pengajuan lembur dibatalkan.',
-      );
+    () => widget.api.cancelOvertime(id),
+    'Pengajuan lembur dibatalkan.',
+  );
 
   Future<void> _cancelCorrection(int id) => _runCancelAction(
-        () => widget.api.cancelCorrection(id),
-        'Pengajuan koreksi absensi dibatalkan.',
-      );
+    () => widget.api.cancelCorrection(id),
+    'Pengajuan koreksi absensi dibatalkan.',
+  );
 
   static bool _isSameLocalDay(DateTime a, DateTime b) =>
       a.year == b.year && a.month == b.month && a.day == b.day;
@@ -717,12 +842,10 @@ class _AttendanceTabState extends State<AttendanceTab> {
     return '--:--';
   }
 
-  static String _hhmm(String raw) => raw.length >= 5 ? raw.substring(0, 5) : raw;
+  static String _hhmm(String raw) =>
+      raw.length >= 5 ? raw.substring(0, 5) : raw;
 
-  static String _formatFullIndoDate(
-    DateTime dt, {
-    bool includeWeekday = true,
-  }) {
+  static String _formatFullIndoDate(DateTime dt, {bool includeWeekday = true}) {
     final dd = dt.day.toString().padLeft(2, '0');
     final mmm = _monthsId[dt.month] ?? DateFormat('MMM').format(dt);
     final datePart = '$dd $mmm ${dt.year}';
@@ -942,9 +1065,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
 
   List<Widget> _buildHistoryList() {
     if (_records.isEmpty) {
-      return const [
-        _EmptyTabStateCard(message: 'Belum ada catatan absensi.'),
-      ];
+      return const [_EmptyTabStateCard(message: 'Belum ada catatan absensi.')];
     }
     return _records.map((att) => _AttendanceTimelineTile(record: att)).toList();
   }
@@ -1006,11 +1127,7 @@ class _HeroGradientContainer extends StatelessWidget {
         gradient: const LinearGradient(
           begin: Alignment.topLeft,
           end: Alignment.bottomRight,
-          colors: [
-            Color(0xFF16143A),
-            Color(0xFF26236B),
-            Color(0xFF4338CA),
-          ],
+          colors: [Color(0xFF16143A), Color(0xFF26236B), Color(0xFF4338CA)],
         ),
         boxShadow: const [
           BoxShadow(
@@ -1206,29 +1323,86 @@ class _AttendanceHeroCard extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 14),
-          Text(
-            timeLabel,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 38,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.8,
-              height: 1.05,
-              fontFeatures: [FontFeature.tabularFigures()],
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.10),
+              borderRadius: BorderRadius.circular(18),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
             ),
-          ),
-          const SizedBox(height: 5),
-          Text(
-            'Siap berkarya hari ini, $employeeName',
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              color: Colors.white.withValues(alpha: 0.80),
-              fontSize: 12.5,
-              fontWeight: FontWeight.w500,
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Siap berkarya hari ini,',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.78),
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        employeeName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w800,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: Colors.white.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(13),
+                    border: Border.all(
+                      color: Colors.white.withValues(alpha: 0.18),
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        timeLabel,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          letterSpacing: -0.3,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'WIB',
+                        style: TextStyle(
+                          color: Colors.white.withValues(alpha: 0.76),
+                          fontSize: 10,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
           const SizedBox(height: 16),
+          const SizedBox(height: 14),
 
           Row(
             children: [
@@ -1570,7 +1744,8 @@ class _GeofenceRadarCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final radiusMeters = office?.radiusMeters ?? 200;
-    final hasMeasurement = hasLocation && previewDistance != null && office != null;
+    final hasMeasurement =
+        hasLocation && previewDistance != null && office != null;
     final ratio = hasMeasurement && radiusMeters > 0
         ? (previewDistance! / radiusMeters).clamp(0.0, 1.0)
         : 0.0;
@@ -2238,7 +2413,8 @@ class _CorrectionRequestCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = AppStatusStyle.resolve(correction.status);
-    final canCancel = onCancel != null &&
+    final canCancel =
+        onCancel != null &&
         (correction.status == 'pending_manager' ||
             correction.status == 'pending_hr');
     return ModernCard(
@@ -2341,8 +2517,7 @@ class _AttendanceTimelineTile extends StatelessWidget {
         ? parsedDate.day.toString().padLeft(2, '0')
         : '--';
     final monthStr = parsedDate != null
-        ? (_AttendanceTabState._monthsId[parsedDate.month] ?? '-')
-            .toUpperCase()
+        ? (_AttendanceTabState._monthsId[parsedDate.month] ?? '-').toUpperCase()
         : '-';
 
     final status = AppStatusStyle.resolve(record.status);
