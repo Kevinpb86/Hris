@@ -1,6 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:hris_mobile/theme/app_theme.dart';
 
+/// Welcome & company profile landing screen (Konsep E — Glass Spotlight).
+/// Showcases the full-bleed `company_profile.jpg` backdrop with an unobstructed
+/// viewport, a bottom translucent glass panel for employee login, and a modal
+/// bottom sheet containing full company & portal service details.
 class CompanyProfileScreen extends StatelessWidget {
   const CompanyProfileScreen({super.key, required this.onEmployeeLoginPressed});
 
@@ -8,8 +12,8 @@ class CompanyProfileScreen extends StatelessWidget {
 
   static const _metrics = [
     _MetricItem(value: '5 Divisi', label: 'Unit Kerja'),
-    _MetricItem(value: '200m GPS', label: 'Geofence Kantor'),
-    _MetricItem(value: 'ESS 24/7', label: 'Akses Mandiri'),
+    _MetricItem(value: '200 m', label: 'Radius GPS'),
+    _MetricItem(value: '08–17', label: 'Jam Kerja'),
   ];
 
   static const _services = [
@@ -43,379 +47,83 @@ class CompanyProfileScreen extends StatelessWidget {
     ),
   ];
 
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      backgroundColor: AppColors.canvas,
-      body: Column(
-        children: [
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
-              child: SafeArea(
-                bottom: false,
-                child: Center(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 540),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+  Future<void> _openCompanyDetailsSheet(BuildContext context) async {
+    final openLogin = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 520),
+          child: Container(
+            decoration: const BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+            ),
+            child: SafeArea(
+              top: false,
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Center(
+                      child: Container(
+                        width: 40,
+                        height: 4,
+                        decoration: BoxDecoration(
+                          color: AppColors.border,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        // Company Hero Showcase Card
-                        Container(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(28),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x260F172A),
-                                blurRadius: 26,
-                                offset: Offset(0, 12),
-                              ),
-                            ],
-                          ),
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(28),
-                            child: Stack(
-                              children: [
-                                SizedBox(
-                                  height: 248,
-                                  width: double.infinity,
-                                  child: Image.asset(
-                                    'assets/images/company_profile.jpg',
-                                    fit: BoxFit.cover,
-                                    cacheWidth: 1200,
-                                  ),
-                                ),
-                                const Positioned.fill(
-                                  child: DecoratedBox(
-                                    decoration: BoxDecoration(
-                                      gradient: LinearGradient(
-                                        begin: Alignment.topCenter,
-                                        end: Alignment.bottomCenter,
-                                        colors: [
-                                          Color(0x470F172A),
-                                          Color(0x911E1B4B),
-                                          Color(0xF00B1224),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                                Positioned.fill(
-                                  child: Padding(
-                                    padding: const EdgeInsets.all(20),
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        SizedBox(
-                                          width: double.infinity,
-                                          child: Wrap(
-                                            alignment:
-                                                WrapAlignment.spaceBetween,
-                                            crossAxisAlignment:
-                                                WrapCrossAlignment.center,
-                                            spacing: 8,
-                                            runSpacing: 8,
-                                            children: [
-                                              _GlassPill(
-                                                icon: Icons.apartment_rounded,
-                                                label: 'HRIS Mobile',
-                                                bgColor: Colors.white
-                                                    .withValues(alpha: 0.18),
-                                                borderColor: Colors.white
-                                                    .withValues(alpha: 0.3),
-                                              ),
-                                              _GlassPill(
-                                                icon: Icons.verified_rounded,
-                                                label: 'Profil Resmi',
-                                                bgColor: const Color(
-                                                  0xFF10B981,
-                                                ).withValues(alpha: 0.26),
-                                                borderColor: const Color(
-                                                  0xFF6EE7B7,
-                                                ).withValues(alpha: 0.45),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        Row(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.center,
-                                          children: [
-                                            Container(
-                                              width: 56,
-                                              height: 56,
-                                              decoration: BoxDecoration(
-                                                color: Colors.white,
-                                                borderRadius:
-                                                    BorderRadius.circular(16),
-                                                border: Border.all(
-                                                  color: Colors.white
-                                                      .withValues(alpha: 0.9),
-                                                  width: 2,
-                                                ),
-                                              ),
-                                              child: ClipRRect(
-                                                borderRadius:
-                                                    BorderRadius.circular(14),
-                                                child: Image.asset(
-                                                  'assets/images/company_logo.jpg',
-                                                  fit: BoxFit.cover,
-                                                  cacheWidth: 192,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 13),
-                                            Expanded(
-                                              child: Column(
-                                                crossAxisAlignment:
-                                                    CrossAxisAlignment.start,
-                                                children: [
-                                                  const Text(
-                                                    'PT Nusantara Digital Teknologi',
-                                                    maxLines: 2,
-                                                    overflow:
-                                                        TextOverflow.ellipsis,
-                                                    style: TextStyle(
-                                                      color: Colors.white,
-                                                      fontSize: 17.5,
-                                                      height: 1.2,
-                                                      fontWeight:
-                                                          FontWeight.w800,
-                                                    ),
-                                                  ),
-                                                  const SizedBox(height: 5),
-                                                  Row(
-                                                    children: [
-                                                      const Icon(
-                                                        Icons
-                                                            .location_on_outlined,
-                                                        size: 13.5,
-                                                        color: Color(
-                                                          0xFF7DD3FC,
-                                                        ),
-                                                      ),
-                                                      const SizedBox(width: 4),
-                                                      Expanded(
-                                                        child: Text(
-                                                          'Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan',
-                                                          maxLines: 1,
-                                                          overflow: TextOverflow
-                                                              .ellipsis,
-                                                          style: TextStyle(
-                                                            color: Colors.white
-                                                                .withValues(
-                                                                  alpha: 0.88,
-                                                                ),
-                                                            fontSize: 11.5,
-                                                          ),
-                                                        ),
-                                                      ),
-                                                    ],
-                                                  ),
-                                                ],
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-
-                        const SizedBox(height: 14),
-
-                        // Quick Company Metrics Strip
-                        Row(
-                          children: [
-                            for (var i = 0; i < _metrics.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 10),
-                              Expanded(child: _MetricCard(item: _metrics[i])),
-                            ],
-                          ],
-                        ),
-
-                        const SizedBox(height: 14),
-
-                        // About Company Card
-                        ModernCard(
-                          padding: const EdgeInsets.all(18),
+                        const Expanded(
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Row(
-                                children: [
-                                  Container(
-                                    width: 34,
-                                    height: 34,
-                                    decoration: BoxDecoration(
-                                      color: AppColors.primarySoft,
-                                      borderRadius: BorderRadius.circular(10),
-                                    ),
-                                    child: const Icon(
-                                      Icons.business_center_rounded,
-                                      size: 18,
-                                      color: AppColors.primary,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 10),
-                                  const Expanded(
-                                    child: Text(
-                                      'Tentang Perusahaan',
-                                      style: TextStyle(
-                                        fontSize: 15.5,
-                                        fontWeight: FontWeight.w800,
-                                        color: AppColors.ink,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              const SizedBox(height: 10),
-                              const Text(
-                                'PT Nusantara Digital Teknologi adalah perusahaan solusi teknologi enterprise yang menghadirkan ekosistem kerja modern, transparan, dan terintegrasi bagi seluruh karyawan melalui portal Employee Self-Service.',
+                              Text(
+                                'Tentang Perusahaan',
                                 style: TextStyle(
-                                  fontSize: 13,
-                                  height: 1.55,
-                                  color: AppColors.inkMuted,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-
-                        const SizedBox(height: 14),
-
-                        // Employee Portal Capabilities Card
-                        ModernCard(
-                          padding: const EdgeInsets.all(18),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Layanan Portal Karyawan',
-                                style: TextStyle(
-                                  fontSize: 15.5,
+                                  fontSize: 17.5,
                                   fontWeight: FontWeight.w800,
                                   color: AppColors.ink,
                                 ),
                               ),
-                              const SizedBox(height: 3),
-                              const Text(
-                                'Fitur utama yang dapat diakses setelah login akun karyawan.',
+                              SizedBox(height: 3),
+                              Text(
+                                'Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan',
                                 style: TextStyle(
                                   fontSize: 12,
                                   color: AppColors.inkMuted,
                                 ),
                               ),
-                              const SizedBox(height: 14),
-                              for (var i = 0; i < _services.length; i++) ...[
-                                if (i > 0)
-                                  const Divider(
-                                    height: 18,
-                                    color: AppColors.border,
-                                  ),
-                                _ServiceRow(item: _services[i]),
-                              ],
                             ],
                           ),
                         ),
-                      ],
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-
-          // Sticky Bottom Action Bar -> Navigate to Employee Login
-          Container(
-            decoration: const BoxDecoration(
-              color: Colors.white,
-              border: Border(top: BorderSide(color: AppColors.border)),
-              boxShadow: [
-                BoxShadow(
-                  color: Color(0x0E0F172A),
-                  blurRadius: 18,
-                  offset: Offset(0, -6),
-                ),
-              ],
-            ),
-            child: SafeArea(
-              top: false,
-              child: Center(
-                child: ConstrainedBox(
-                  constraints: const BoxConstraints(maxWidth: 540),
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(18, 12, 18, 14),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        const Text(
-                          'Sudah terdaftar sebagai karyawan aktif?',
-                          textAlign: TextAlign.center,
-                          style: TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w500,
-                            color: AppColors.inkMuted,
-                          ),
-                        ),
-                        const SizedBox(height: 8),
-                        DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: const LinearGradient(
-                              colors: [AppColors.primary, Color(0xFF2563EB)],
-                              begin: Alignment.centerLeft,
-                              end: Alignment.centerRight,
-                            ),
-                            borderRadius: BorderRadius.circular(15),
-                            boxShadow: const [
-                              BoxShadow(
-                                color: Color(0x384F46E5),
-                                blurRadius: 16,
-                                offset: Offset(0, 6),
+                        const SizedBox(width: 8),
+                        Material(
+                          color: AppColors.surfaceMuted,
+                          borderRadius: BorderRadius.circular(10),
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(10),
+                            onTap: () => Navigator.of(ctx).pop(false),
+                            child: const Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: 11,
+                                vertical: 6,
                               ),
-                            ],
-                          ),
-                          child: Material(
-                            color: Colors.transparent,
-                            child: InkWell(
-                              borderRadius: BorderRadius.circular(15),
-                              onTap: onEmployeeLoginPressed,
-                              child: const SizedBox(
-                                height: 50,
-                                child: Row(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    Icon(
-                                      Icons.login_rounded,
-                                      color: Colors.white,
-                                      size: 19,
-                                    ),
-                                    SizedBox(width: 8),
-                                    Text(
-                                      'Login Karyawan',
-                                      style: TextStyle(
-                                        color: Colors.white,
-                                        fontSize: 15,
-                                        fontWeight: FontWeight.w700,
-                                        letterSpacing: 0.1,
-                                      ),
-                                    ),
-                                    SizedBox(width: 6),
-                                    Icon(
-                                      Icons.arrow_forward_rounded,
-                                      color: Colors.white,
-                                      size: 18,
-                                    ),
-                                  ],
+                              child: Text(
+                                'Tutup',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: AppColors.inkMuted,
                                 ),
                               ),
                             ),
@@ -423,9 +131,391 @@ class CompanyProfileScreen extends StatelessWidget {
                         ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 12),
+                    const Text(
+                      'PT Nusantara Digital Teknologi adalah perusahaan solusi teknologi enterprise yang menghadirkan ekosistem kerja modern, transparan, dan terintegrasi bagi seluruh karyawan melalui Employee Self-Service.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        height: 1.5,
+                        color: AppColors.inkMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        for (var i = 0; i < _metrics.length; i++) ...[
+                          if (i > 0) const SizedBox(width: 8),
+                          Expanded(child: _MetricTile(item: _metrics[i])),
+                        ],
+                      ],
+                    ),
+                    const SizedBox(height: 18),
+                    const Text(
+                      'Layanan Portal Karyawan',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w800,
+                        color: AppColors.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    for (var i = 0; i < _services.length; i++) ...[
+                      if (i > 0)
+                        const Divider(height: 16, color: AppColors.border),
+                      _ServiceRow(item: _services[i]),
+                    ],
+                    const SizedBox(height: 18),
+                    GradientActionButton(
+                      label: 'Lanjut Login Karyawan',
+                      icon: Icons.login_rounded,
+                      onPressed: () => Navigator.of(ctx).pop(true),
+                    ),
+                  ],
                 ),
               ),
+            ),
+          ),
+        ),
+      ),
+    );
+    if (openLogin == true) {
+      onEmployeeLoginPressed();
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      backgroundColor: const Color(0xFF060B1E),
+      body: Stack(
+        fit: StackFit.expand,
+        children: [
+          const Positioned.fill(child: _WelcomeOfficeBackdrop()),
+          SafeArea(
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final minHeight = constraints.maxHeight;
+                return SingleChildScrollView(
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: minHeight),
+                    child: IntrinsicHeight(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 480),
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 14, 20, 22),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                // Top Minimal Identity Header
+                                Row(
+                                  children: [
+                                    Container(
+                                      width: 42,
+                                      height: 42,
+                                      padding: const EdgeInsets.all(2),
+                                      decoration: BoxDecoration(
+                                        color: Colors.white,
+                                        borderRadius: BorderRadius.circular(13),
+                                        boxShadow: const [
+                                          BoxShadow(
+                                            color: Color(0x33000000),
+                                            blurRadius: 10,
+                                            offset: Offset(0, 4),
+                                          ),
+                                        ],
+                                      ),
+                                      child: ClipRRect(
+                                        borderRadius: BorderRadius.circular(10),
+                                        child: Image.asset(
+                                          'assets/images/company_logo.jpg',
+                                          fit: BoxFit.cover,
+                                          cacheWidth: 192,
+                                        ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 11),
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          const Text(
+                                            'PT Nusantara Digital Teknologi',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: Colors.white,
+                                              fontSize: 13.5,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                          const SizedBox(height: 1),
+                                          Text(
+                                            'Portal Resmi Karyawan',
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: TextStyle(
+                                              color: const Color(0xFFBAE6FD)
+                                                  .withValues(alpha: 0.90),
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w500,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                    const SizedBox(width: 8),
+                                    Material(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.14,
+                                      ),
+                                      borderRadius: BorderRadius.circular(999),
+                                      child: InkWell(
+                                        borderRadius: BorderRadius.circular(
+                                          999,
+                                        ),
+                                        onTap: () =>
+                                            _openCompanyDetailsSheet(context),
+                                        child: Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 12,
+                                            vertical: 7,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            borderRadius: BorderRadius.circular(
+                                              999,
+                                            ),
+                                            border: Border.all(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.25,
+                                              ),
+                                            ),
+                                          ),
+                                          child: const Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.info_outline_rounded,
+                                                color: Colors.white,
+                                                size: 15,
+                                              ),
+                                              SizedBox(width: 5),
+                                              Text(
+                                                'Profil',
+                                                style: TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w700,
+                                                ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+
+                                const Spacer(),
+                                const SizedBox(height: 44),
+
+                                // Lower-Third Editorial Spotlight
+                                Align(
+                                  alignment: Alignment.centerLeft,
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    decoration: BoxDecoration(
+                                      color: const Color(
+                                        0xFF4F46E5,
+                                      ).withValues(alpha: 0.34),
+                                      borderRadius: BorderRadius.circular(999),
+                                      border: Border.all(
+                                        color: const Color(
+                                          0xFFA5B4FC,
+                                        ).withValues(alpha: 0.42),
+                                      ),
+                                    ),
+                                    child: const Row(
+                                      mainAxisSize: MainAxisSize.min,
+                                      children: [
+                                        CircleAvatar(
+                                          radius: 3.5,
+                                          backgroundColor: Color(0xFF34D399),
+                                        ),
+                                        SizedBox(width: 7),
+                                        Text(
+                                          'HRIS Employee Portal',
+                                          style: TextStyle(
+                                            color: Color(0xFFE0E7FF),
+                                            fontSize: 11.5,
+                                            fontWeight: FontWeight.w700,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(height: 14),
+                                const Text(
+                                  'Semua urusan kerja, dalam satu genggaman.',
+                                  style: TextStyle(
+                                    color: Colors.white,
+                                    fontSize: 29,
+                                    fontWeight: FontWeight.w800,
+                                    height: 1.15,
+                                    letterSpacing: -0.6,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                                Text(
+                                  'Absensi GPS 200m, pengajuan cuti & lembur, hingga slip gaji bulanan untuk seluruh tim PT Nusantara Digital Teknologi.',
+                                  style: TextStyle(
+                                    color: Colors.white.withValues(alpha: 0.80),
+                                    fontSize: 12.5,
+                                    height: 1.5,
+                                    fontWeight: FontWeight.w400,
+                                  ),
+                                ),
+                                const SizedBox(height: 18),
+
+                                // Floating Translucent Glass Action Card
+                                Container(
+                                  padding: const EdgeInsets.all(16),
+                                  decoration: BoxDecoration(
+                                    color: const Color(
+                                      0xFF0F172A,
+                                    ).withValues(alpha: 0.64),
+                                    borderRadius: BorderRadius.circular(24),
+                                    border: Border.all(
+                                      color: Colors.white.withValues(
+                                        alpha: 0.22,
+                                      ),
+                                    ),
+                                    boxShadow: const [
+                                      BoxShadow(
+                                        color: Color(0x45020617),
+                                        blurRadius: 24,
+                                        offset: Offset(0, 12),
+                                      ),
+                                    ],
+                                  ),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          const Icon(
+                                            Icons.location_on_outlined,
+                                            size: 15,
+                                            color: Color(0xFF7DD3FC),
+                                          ),
+                                          const SizedBox(width: 5),
+                                          Expanded(
+                                            child: Text(
+                                              'Sudirman Kav. 52-53 · Jakarta',
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                              style: TextStyle(
+                                                color: Colors.white.withValues(
+                                                  alpha: 0.84,
+                                                ),
+                                                fontSize: 12,
+                                                fontWeight: FontWeight.w500,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          const Text(
+                                            'ESS 24/7',
+                                            style: TextStyle(
+                                              color: Color(0xFF6EE7B7),
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w800,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 14),
+                                      ElevatedButton(
+                                        onPressed: onEmployeeLoginPressed,
+                                        style: ElevatedButton.styleFrom(
+                                          backgroundColor: Colors.white,
+                                          foregroundColor: AppColors.ink,
+                                          elevation: 0,
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 15,
+                                            horizontal: 16,
+                                          ),
+                                          shape: RoundedRectangleBorder(
+                                            borderRadius: BorderRadius.circular(
+                                              15,
+                                            ),
+                                          ),
+                                        ),
+                                        child: const Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.center,
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                'Login Karyawan',
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: TextStyle(
+                                                  fontSize: 14.5,
+                                                  fontWeight: FontWeight.w800,
+                                                  color: AppColors.ink,
+                                                ),
+                                              ),
+                                            ),
+                                            SizedBox(width: 8),
+                                            Icon(
+                                              Icons.arrow_forward_rounded,
+                                              size: 18,
+                                              color: AppColors.ink,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      InkWell(
+                                        borderRadius: BorderRadius.circular(10),
+                                        onTap: () =>
+                                            _openCompanyDetailsSheet(context),
+                                        child: Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            vertical: 6,
+                                          ),
+                                          child: Text(
+                                            'Lihat Detail Perusahaan & Layanan →',
+                                            textAlign: TextAlign.center,
+                                            style: TextStyle(
+                                              color: Colors.white.withValues(
+                                                alpha: 0.82,
+                                              ),
+                                              fontSize: 12,
+                                              fontWeight: FontWeight.w600,
+                                            ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
             ),
           ),
         ],
@@ -434,39 +524,34 @@ class CompanyProfileScreen extends StatelessWidget {
   }
 }
 
-class _GlassPill extends StatelessWidget {
-  const _GlassPill({
-    required this.icon,
-    required this.label,
-    required this.bgColor,
-    required this.borderColor,
-  });
-
-  final IconData icon;
-  final String label;
-  final Color bgColor;
-  final Color borderColor;
+/// Full-screen office background using `company_profile.jpg` with a cinematic
+/// dark vignette matching LoginScreen for visual continuity and fast rendering.
+class _WelcomeOfficeBackdrop extends StatelessWidget {
+  const _WelcomeOfficeBackdrop();
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: borderColor),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
+    return RepaintBoundary(
+      child: Stack(
+        fit: StackFit.expand,
         children: [
-          Icon(icon, color: Colors.white, size: 14),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
+          Image.asset(
+            'assets/images/company_profile.jpg',
+            fit: BoxFit.cover,
+            cacheWidth: 1200,
+          ),
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [0.0, 0.42, 1.0],
+                colors: [
+                  Color(0x99060B1E),
+                  Color(0x520F172A),
+                  Color(0xEB060B1E),
+                ],
+              ),
             ),
           ),
         ],
@@ -482,18 +567,18 @@ class _MetricItem {
   final String label;
 }
 
-class _MetricCard extends StatelessWidget {
-  const _MetricCard({required this.item});
+class _MetricTile extends StatelessWidget {
+  const _MetricTile({required this.item});
 
   final _MetricItem item;
 
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 10),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(18),
+        color: AppColors.surfaceMuted,
+        borderRadius: BorderRadius.circular(14),
         border: Border.all(color: AppColors.border),
       ),
       child: Column(

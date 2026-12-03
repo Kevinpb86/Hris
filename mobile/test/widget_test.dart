@@ -2,9 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hris_mobile/main.dart';
 import 'package:hris_mobile/models/hris_models.dart';
+import 'package:hris_mobile/screens/attendance_tab.dart';
 import 'package:hris_mobile/screens/company_profile_screen.dart';
 import 'package:hris_mobile/screens/home_shell.dart';
 import 'package:hris_mobile/screens/login_screen.dart';
+import 'package:hris_mobile/screens/payslip_tab.dart';
+import 'package:hris_mobile/screens/profile_tab.dart';
 import 'package:hris_mobile/services/hris_api.dart';
 import 'package:hris_mobile/services/location_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -23,7 +26,7 @@ class _FakeHrisApiClient extends HrisApiClient {
   );
 
   @override
-  Future<List<AttendanceRecord>> getAttendances() async => [
+  Future<List<AttendanceRecord>> getAttendances({int? employeeId}) async => [
     AttendanceRecord.fromJson({
       'id': 1,
       'attendance_date': '2026-11-30T00:00:00+07:00',
@@ -227,10 +230,10 @@ void main() {
   });
 
   testWidgets(
-    'CompanyProfileScreen renders company overview and Login Karyawan CTA',
+    'CompanyProfileScreen renders Concept E welcome, details modal, and Login Karyawan CTA',
     (tester) async {
       var openedLogin = false;
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1.0;
       addTearDown(tester.view.resetPhysicalSize);
       addTearDown(tester.view.resetDevicePixelRatio);
@@ -244,10 +247,23 @@ void main() {
       );
 
       expect(find.text('PT Nusantara Digital Teknologi'), findsOneWidget);
-      expect(find.text('Tentang Perusahaan'), findsOneWidget);
-      expect(find.text('Layanan Portal Karyawan'), findsOneWidget);
+      expect(
+        find.text('Semua urusan kerja, dalam satu genggaman.'),
+        findsOneWidget,
+      );
       expect(find.text('Login Karyawan'), findsOneWidget);
       expect(find.byType(Image), findsWidgets);
+
+      // Open details modal bottom sheet
+      await tester.tap(find.text('Profil'));
+      await tester.pumpAndSettle();
+
+      expect(find.text('Tentang Perusahaan'), findsOneWidget);
+      expect(find.text('Layanan Portal Karyawan'), findsOneWidget);
+      expect(find.text('Lanjut Login Karyawan'), findsOneWidget);
+
+      await tester.tap(find.text('Tutup'));
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Login Karyawan'));
       await tester.pump();
@@ -434,14 +450,473 @@ void main() {
       await tester.tap(find.text('Profil'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 200));
-      expect(find.text('Biodata & Kepegawaian'), findsOneWidget);
+      expect(find.text('DATA KEPEGAWAIAN'), findsOneWidget);
       expect(find.text('EMP-010'), findsOneWidget);
-      await tester.drag(
-        find.text('Biodata & Kepegawaian'),
-        const Offset(0, -380),
-      );
+      await tester.tap(find.text('Keamanan'));
       await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
       expect(find.text('Ganti Password Akun'), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'AttendanceTab switches smoothly between Utama, Lembur, and Koreksi views',
+    (tester) async {
+      final api = _AttendanceMockApiClient();
+      const user = UserProfile(
+        id: 1,
+        email: 'fajar@hris.local',
+        role: 'employee',
+        isActive: true,
+      );
+      const employee = EmployeeProfile(
+        id: 10,
+        employeeCode: 'EMP-010',
+        fullName: 'Fajar Nugroho',
+        email: 'fajar@hris.local',
+        departmentName: 'Engineering',
+        positionTitle: 'Backend Engineer (Go)',
+      );
+
+      // Test on compact 360x780 mobile viewport for overflow safety
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeShell(
+            api: api,
+            user: user,
+            employee: employee,
+            onEmployeeUpdated: (_) {},
+            onLogout: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Utama view
+      expect(find.text('Kantor Pusat Jakarta'), findsOneWidget);
+      expect(find.text('Clock In (GPS)'), findsOneWidget);
+      expect(find.text('Clock Out'), findsOneWidget);
+
+      // Scroll down to reveal Quick Services & Segmented Tabs
+      await tester.drag(find.text('Clock In (GPS)'), const Offset(0, -360));
+      await tester.pump();
+      expect(find.text('Riwayat (1)'), findsOneWidget);
+      expect(find.text('Lembur (2)'), findsOneWidget);
+      expect(find.text('Koreksi (1)'), findsOneWidget);
+
+      // Switch to Lembur view
+      await tester.tap(find.text('Lembur (2)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('Lembur & Koreksi Absensi'), findsOneWidget);
+      expect(find.text('Total Bulan Ini'), findsOneWidget);
+      expect(find.text('Ajukan Lembur Baru'), findsOneWidget);
+      expect(find.text('Batalkan Pengajuan'), findsOneWidget);
+      expect(
+        find.text('Catatan Approval: Disetujui Manager Engineering'),
+        findsOneWidget,
+      );
+
+      // Switch to Koreksi view
+      await tester.tap(find.text('Koreksi (1)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 150));
+
+      expect(find.text('Koreksi Absensi'), findsOneWidget);
+      expect(find.text('Ajukan Koreksi Baru'), findsOneWidget);
+      expect(find.textContaining('Lupa clock-out'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'AttendanceTab immediately displays Jam Masuk matching Clock-In GPS timestamp',
+    (tester) async {
+      final now = DateTime.now();
+      final clockInAt = DateTime(now.year, now.month, now.day, 8, 12);
+      final expectedHhMm =
+          '${clockInAt.hour.toString().padLeft(2, '0')}:${clockInAt.minute.toString().padLeft(2, '0')}';
+      final api = _ClockInFlowApiClient(clockInAt: clockInAt);
+
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: AttendanceTab(
+              api: api,
+              employeeName: 'Fajar Nugroho',
+              employeeId: 10,
+              locationProvider: () async => const DeviceLocation(
+                latitude: -6.225014,
+                longitude: 106.809561,
+                accuracyMeters: 12,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Belum Absen'), findsOneWidget);
+      expect(find.text('$expectedHhMm WIB'), findsNothing);
+
+      await tester.tap(find.text('Clock In (GPS)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(api.lastQueriedEmployeeId, 10);
+      expect(find.text('Sedang Bekerja'), findsOneWidget);
+      expect(find.text('$expectedHhMm WIB'), findsOneWidget);
+      expect(find.text('Siap Clock-In (Dalam Radius)'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'PayslipTab matches mockup: ratio bar, bank strip, status filters, privacy toggle, and detail modal',
+    (tester) async {
+      final api = _PayslipMockApiClient();
+      const employee = EmployeeProfile(
+        id: 10,
+        employeeCode: 'EMP-010',
+        fullName: 'Fajar Nugroho',
+        email: 'fajar@hris.local',
+        departmentName: 'Engineering',
+        positionTitle: 'Backend Engineer (Go)',
+        bankName: 'BCA',
+        bankAccountNumber: '1234567890',
+      );
+
+      // Compact 360x780 viewport verifies overflow safety
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: PayslipTab(api: api, employee: employee),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      expect(find.text('Slip Gaji Pribadi'), findsOneWidget);
+      expect(find.text('Periode Terbaru · November 2026'), findsOneWidget);
+      expect(find.text('Take Home Pay (Gaji Bersih)'), findsOneWidget);
+      expect(find.text('Rasio Bersih vs Potongan'), findsOneWidget);
+      expect(find.text('94% Bersih'), findsOneWidget);
+      expect(find.text('BCA · ••••7890'), findsOneWidget);
+      expect(find.text('Semua (2)'), findsOneWidget);
+      expect(find.text('Dibayarkan (1)'), findsOneWidget);
+      expect(find.text('Disetujui (1)'), findsOneWidget);
+      expect(find.text('2 periode'), findsOneWidget);
+
+      // Filter by Disetujui
+      await tester.tap(find.text('Disetujui (1)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('1 periode'), findsOneWidget);
+      expect(find.text('Desember 2026'), findsOneWidget);
+      expect(find.text('November 2026'), findsNothing);
+
+      // Restore Semua
+      await tester.tap(find.text('Semua (2)'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('2 periode'), findsOneWidget);
+
+      // Toggle privacy masking
+      await tester.tap(find.byTooltip('Sembunyikan Nominal'));
+      await tester.pump();
+      expect(find.text('Rp ••••••••'), findsWidgets);
+
+      // Open detail bottom sheet and close with Tutup Rincian
+      await tester.tap(find.text('Lihat Rincian Komponen'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Rincian Slip Gaji Karyawan'), findsOneWidget);
+      expect(find.text('Tgl Bayar: 25 Nov 2026'), findsOneWidget);
+      expect(find.text('PENDAPATAN'), findsOneWidget);
+      expect(find.text('POTONGAN & PAJAK'), findsOneWidget);
+      expect(
+        find.text('Komposisi Pendapatan (Pokok + Tunjangan + Lembur)'),
+        findsOneWidget,
+      );
+      expect(find.text('Tutup Rincian'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Tutup Rincian'));
+      await tester.tap(find.text('Tutup Rincian'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Rincian Slip Gaji Karyawan'), findsNothing);
+    },
+  );
+
+  testWidgets(
+    'ProfileTab matches mockup: hero ID card, segmented tabs, privacy mask, password sheet, and HR info',
+    (tester) async {
+      final api = _FakeHrisApiClient();
+      const user = UserProfile(
+        id: 1,
+        email: 'fajar@hris.local',
+        role: 'employee',
+        isActive: true,
+      );
+      const employee = EmployeeProfile(
+        id: 10,
+        employeeCode: 'EMP-010',
+        fullName: 'Fajar Nugroho',
+        email: 'fajar@hris.local',
+        phone: '08123456789',
+        departmentName: 'Engineering',
+        positionTitle: 'Backend Engineer (Go)',
+        managerName: 'Budi Santoso',
+        employmentStatus: 'permanent',
+        joinDate: '2023-04-10',
+        bankName: 'BCA',
+        bankAccountNumber: '1234567890',
+        npwp: '12.345.678.9-012.000',
+        bpjsKesehatanNo: '000123456789',
+        bpjsKetenagakerjaanNo: '9988776655',
+      );
+
+      // Compact 360x780 viewport verifies overflow safety
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: ProfileTab(
+              api: api,
+              user: user,
+              employee: employee,
+              onEmployeeUpdated: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+
+      // Hero + Biodata tab
+      expect(find.text('Fajar Nugroho'), findsOneWidget);
+      expect(find.text('EMP-010'), findsOneWidget);
+      expect(find.text('Budi Santoso'), findsOneWidget);
+      expect(find.text('DATA KEPEGAWAIAN'), findsOneWidget);
+      expect(find.text('PAYROLL, PAJAK & BPJS'), findsOneWidget);
+      expect(find.text('BCA · ••••7890'), findsOneWidget);
+      expect(find.text('12.345.678.9-012.000'), findsNothing);
+
+      // Reveal sensitive data
+      await tester.ensureVisible(find.text('Tampilkan'));
+      await tester.tap(find.text('Tampilkan'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Samarkan'), findsOneWidget);
+      expect(find.text('BCA · 1234567890'), findsOneWidget);
+      expect(find.text('12.345.678.9-012.000'), findsOneWidget);
+
+      // Switch to Keamanan tab and open Password modal
+      await tester.ensureVisible(find.text('Keamanan'));
+      await tester.tap(find.text('Keamanan'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Kontak Aktif (WhatsApp)'), findsOneWidget);
+      expect(find.text('Simpan Nomor HP'), findsOneWidget);
+      expect(find.text('Ganti Password Akun'), findsOneWidget);
+
+      await tester.tap(find.text('Ganti Password Akun'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Password Saat Ini'), findsOneWidget);
+      expect(find.text('Simpan Password'), findsOneWidget);
+
+      await tester.ensureVisible(find.text('Batal'));
+      await tester.tap(find.text('Batal'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Password Saat Ini'), findsNothing);
+
+      // Switch to Info HR tab
+      await tester.tap(find.text('Info HR'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(find.text('Pengumuman Perusahaan'), findsOneWidget);
+      expect(find.text('Kalender Hari Libur'), findsOneWidget);
+      expect(find.text('Hari Raya Natal'), findsOneWidget);
+
+      // Open Digital ID Card modal from Hero footer
+      await tester.ensureVisible(find.text('Kartu ID Digital'));
+      await tester.tap(find.text('Kartu ID Digital'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Kartu ID Digital Karyawan'), findsOneWidget);
+      expect(find.text('Tutup Kartu ID'), findsOneWidget);
+
+      await tester.tap(find.text('Tutup Kartu ID'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.text('Kartu ID Digital Karyawan'), findsNothing);
+    },
+  );
+}
+
+class _PayslipMockApiClient extends _FakeHrisApiClient {
+  @override
+  Future<List<PayrollSlip>> getMyPayslips() async => [
+    PayrollSlip.fromJson({
+      'id': 11,
+      'payroll_period': {
+        'period_name': 'November 2026',
+        'pay_date': '2026-11-25',
+      },
+      'base_salary': 14500000,
+      'total_allowances': 1650000,
+      'overtime_pay': 450000,
+      'gross_salary': 16600000,
+      'bpjs_deduction': 410000,
+      'tax_pph21': 580000,
+      'total_deductions': 990000,
+      'net_salary': 15610000,
+      'status': 'paid',
+      'items': [
+        {
+          'component_name': 'Gaji Pokok',
+          'component_type': 'earning',
+          'amount': 14500000,
+        },
+        {
+          'component_name': 'Tunjangan Jabatan & Transport',
+          'component_type': 'earning',
+          'amount': 1650000,
+        },
+        {
+          'component_name': 'Upah Lembur (4.0 Jam)',
+          'component_type': 'earning',
+          'amount': 450000,
+        },
+        {
+          'component_name': 'BPJS Kesehatan & Ketenagakerjaan',
+          'component_type': 'deduction',
+          'amount': 410000,
+        },
+        {
+          'component_name': 'Pajak Penghasilan (PPh 21)',
+          'component_type': 'deduction',
+          'amount': 580000,
+        },
+      ],
+    }),
+    PayrollSlip.fromJson({
+      'id': 12,
+      'payroll_period': {
+        'period_name': 'Desember 2026',
+        'pay_date': '2026-12-24',
+      },
+      'base_salary': 14500000,
+      'total_allowances': 1650000,
+      'overtime_pay': 180000,
+      'gross_salary': 16330000,
+      'bpjs_deduction': 410000,
+      'tax_pph21': 540000,
+      'total_deductions': 950000,
+      'net_salary': 15380000,
+      'status': 'approved',
+      'items': [],
+    }),
+  ];
+}
+
+class _ClockInFlowApiClient extends _FakeHrisApiClient {
+  _ClockInFlowApiClient({required this.clockInAt});
+
+  final DateTime clockInAt;
+  final List<AttendanceRecord> _stored = [];
+  int? lastQueriedEmployeeId;
+
+  @override
+  Future<List<AttendanceRecord>> getAttendances({int? employeeId}) async {
+    lastQueriedEmployeeId = employeeId;
+    return List<AttendanceRecord>.from(_stored);
+  }
+
+  @override
+  Future<AttendanceRecord> clockIn({
+    required double lat,
+    required double lng,
+    String? photoUrl,
+    String? notes,
+  }) async {
+    // Simulate cloud server sending UTC date & timestamp
+    final utcClockIn = clockInAt.toUtc();
+    final record = AttendanceRecord.fromJson({
+      'id': 99,
+      'attendance_date': utcClockIn.toIso8601String(),
+      'clock_in': utcClockIn.toIso8601String(),
+      'status': 'present',
+      'work_minutes': 0,
+      'overtime_minutes': 0,
+      'clock_in_distance_meters': 24,
+    });
+    _stored.insert(0, record);
+    return record;
+  }
+}
+
+class _AttendanceMockApiClient extends _FakeHrisApiClient {
+  @override
+  Future<List<OvertimeRequest>> getOvertimes() async {
+    final now = DateTime.now();
+    final y = now.year.toString();
+    final m = now.month.toString().padLeft(2, '0');
+    return [
+      OvertimeRequest.fromJson({
+        'id': 1,
+        'overtime_date': '$y-$m-01',
+        'start_time': '17:30:00',
+        'end_time': '20:00:00',
+        'duration_minutes': 150,
+        'reason': 'Deploy API Payroll V2',
+        'status': 'pending_manager',
+      }),
+      OvertimeRequest.fromJson({
+        'id': 2,
+        'overtime_date': '$y-$m-02',
+        'start_time': '18:00:00',
+        'end_time': '19:30:00',
+        'duration_minutes': 90,
+        'reason': 'Closing rekonsiliasi data absensi',
+        'status': 'approved',
+        'decision_comment': 'Disetujui Manager Engineering',
+      }),
+    ];
+  }
+
+  @override
+  Future<List<AttendanceCorrection>> getCorrections() async => [
+    AttendanceCorrection.fromJson({
+      'id': 1,
+      'attendance_date': '2026-11-27',
+      'requested_clock_in': '2026-11-27T08:00:00+07:00',
+      'requested_clock_out': '2026-11-27T17:15:00+07:00',
+      'reason': 'Lupa clock-out setelah meeting klien',
+      'status': 'pending_hr',
+    }),
+  ];
 }

@@ -27,8 +27,44 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell>
+    with SingleTickerProviderStateMixin {
   int _tabIndex = 0;
+  int _prevTabIndex = 0;
+  int _slideDir = 1;
+  late final AnimationController _tabController;
+  late final Animation<double> _tabProgress;
+
+  @override
+  void initState() {
+    super.initState();
+    _tabController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 180),
+      value: 1.0,
+    );
+    _tabProgress = CurvedAnimation(
+      parent: _tabController,
+      curve: Curves.easeOutCubic,
+      reverseCurve: Curves.easeInCubic,
+    );
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  void _selectTab(int nextIndex) {
+    if (nextIndex == _tabIndex) return;
+    setState(() {
+      _prevTabIndex = _tabIndex;
+      _slideDir = nextIndex > _tabIndex ? 1 : -1;
+      _tabIndex = nextIndex;
+    });
+    _tabController.forward(from: 0);
+  }
 
   static const _tabs = [
     _NavItem(
@@ -234,12 +270,22 @@ class _HomeShellState extends State<HomeShell> {
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
-          child: IndexedStack(
-            index: _tabIndex,
+          child: _SmoothTabStack(
+            activeIndex: _tabIndex,
+            previousIndex: _prevTabIndex,
+            slideDirection: _slideDir,
+            progress: _tabProgress,
             children: [
-              AttendanceTab(api: widget.api, employeeName: displayName),
+              AttendanceTab(
+                api: widget.api,
+                employeeName: displayName,
+                employeeId: widget.employee?.id,
+              ),
               LeaveTab(api: widget.api),
-              PayslipTab(api: widget.api),
+              PayslipTab(
+                api: widget.api,
+                employee: widget.employee,
+              ),
               ProfileTab(
                 api: widget.api,
                 user: widget.user,
@@ -280,7 +326,7 @@ class _HomeShellState extends State<HomeShell> {
                         child: _BottomNavTile(
                           item: _tabs[i],
                           selected: _tabIndex == i,
-                          onTap: () => setState(() => _tabIndex = i),
+                          onTap: () => _selectTab(i),
                         ),
                       ),
                   ],
@@ -335,23 +381,113 @@ class _BottomNavTile extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                selected ? item.activeIcon : item.icon,
-                size: 21,
-                color: selected ? AppColors.primary : AppColors.inkMuted,
+              AnimatedScale(
+                scale: selected ? 1.08 : 1.0,
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
+                child: Icon(
+                  selected ? item.activeIcon : item.icon,
+                  size: 21,
+                  color: selected ? AppColors.primary : AppColors.inkMuted,
+                ),
               ),
               const SizedBox(height: 3),
-              Text(
-                item.label,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              AnimatedDefaultTextStyle(
+                duration: const Duration(milliseconds: 180),
+                curve: Curves.easeOutCubic,
                 style: TextStyle(
                   fontSize: 11,
                   fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                   color: selected ? AppColors.primaryDark : AppColors.inkMuted,
                 ),
+                child: Text(
+                  item.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
               ),
             ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SmoothTabStack extends StatelessWidget {
+  const _SmoothTabStack({
+    required this.activeIndex,
+    required this.previousIndex,
+    required this.slideDirection,
+    required this.progress,
+    required this.children,
+  });
+
+  final int activeIndex;
+  final int previousIndex;
+  final int slideDirection;
+  final Animation<double> progress;
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: progress,
+      builder: (context, _) {
+        final t = progress.value;
+        final isTransitioning = t < 1.0 && previousIndex != activeIndex;
+
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            for (var i = 0; i < children.length; i++)
+              _buildTabChild(
+                index: i,
+                isActive: i == activeIndex,
+                isExiting: isTransitioning && i == previousIndex,
+                t: t,
+              ),
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildTabChild({
+    required int index,
+    required bool isActive,
+    required bool isExiting,
+    required double t,
+  }) {
+    final visible = isActive || isExiting;
+    final double opacity;
+    final double dx;
+
+    if (isActive) {
+      opacity = t;
+      dx = (1.0 - t) * 14.0 * slideDirection;
+    } else if (isExiting) {
+      opacity = 1.0 - t;
+      dx = -t * 14.0 * slideDirection;
+    } else {
+      opacity = 0.0;
+      dx = 0.0;
+    }
+
+    return Offstage(
+      offstage: !visible,
+      child: TickerMode(
+        enabled: isActive,
+        child: IgnorePointer(
+          ignoring: !isActive,
+          child: RepaintBoundary(
+            child: Opacity(
+              opacity: opacity.clamp(0.0, 1.0),
+              child: Transform.translate(
+                offset: Offset(dx, 0),
+                child: children[index],
+              ),
+            ),
           ),
         ),
       ),

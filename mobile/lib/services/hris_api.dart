@@ -175,8 +175,11 @@ class HrisApiClient {
     return OfficeLocation.fromJson(data);
   }
 
-  Future<List<AttendanceRecord>> getAttendances() async {
-    final data = await _request('GET', '/attendances') as List<dynamic>;
+  Future<List<AttendanceRecord>> getAttendances({int? employeeId}) async {
+    final path = employeeId != null
+        ? '/attendances?employee_id=$employeeId'
+        : '/attendances';
+    final data = await _request('GET', path) as List<dynamic>;
     return data
         .map((e) => AttendanceRecord.fromJson(e as Map<String, dynamic>))
         .toList();
