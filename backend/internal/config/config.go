@@ -25,9 +25,22 @@ func Load() *Config {
 		expHours = 24
 	}
 
+	appPort := getEnv("APP_PORT", "")
+	if appPort == "" {
+		appPort = getEnv("PORT", "8080")
+	}
+
+	dbDSN := getEnv("DB_DSN", "")
+	if dbDSN == "" {
+		dbDSN = getEnv("DATABASE_URL", "")
+	}
+	if dbDSN == "" {
+		dbDSN = getEnv("POSTGRES_URL", "root:@tcp(127.0.0.1:3306)/hris_db?charset=utf8mb4&parseTime=True&loc=Local")
+	}
+
 	return &Config{
-		AppPort:           getEnv("APP_PORT", "8080"),
-		DBDSN:             getEnv("DB_DSN", "root:@tcp(127.0.0.1:3306)/hris_db?charset=utf8mb4&parseTime=True&loc=Local"),
+		AppPort:           appPort,
+		DBDSN:             dbDSN,
 		JWTSecret:         getEnv("JWT_SECRET", "dev-hris-local-jwt-secret-key-2026"),
 		JWTExpiresHours:   expHours,
 		CORSAllowedOrigin: getEnv("CORS_ALLOWED_ORIGIN", "http://localhost:3000"),
