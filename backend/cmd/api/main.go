@@ -88,6 +88,7 @@ func main() {
 
 			protected.GET("/holidays", essH.ListHolidays)
 			protected.POST("/holidays", middleware.RequireRoles("hr_admin"), essH.CreateHoliday)
+			protected.GET("/directory", essH.ListDirectory)
 
 			protected.GET("/notifications", notifH.List)
 			protected.POST("/notifications/:id/read", notifH.MarkRead)

@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:hris_mobile/models/hris_models.dart';
 import 'package:hris_mobile/services/hris_api.dart';
 import 'package:hris_mobile/services/location_service.dart';
+import 'package:hris_mobile/services/offline_attendance_queue.dart';
 import 'package:hris_mobile/theme/app_theme.dart';
 
 /// Employee attendance workspace matching the approved HRIS Figma/Mockup screens:
@@ -69,6 +70,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
   OfficeLocation? _office;
   DeviceLocation? _myLocation;
   XFile? _selfieFile;
+  Uint8List? _selfiePreviewBytes;
   List<AttendanceRecord> _records = [];
   List<OvertimeRequest> _overtimes = [];
   List<AttendanceCorrection> _corrections = [];
@@ -77,6 +79,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
   bool _isError = false;
   DateTime _now = DateTime.now();
   Timer? _clockTimer;
+  int _offlineQueueCount = 0;
 
   @override
   void initState() {
@@ -97,7 +100,54 @@ class _AttendanceTabState extends State<AttendanceTab> {
 
   AttendanceRecord? _sessionTodayRecord;
 
+  Future<void> _syncOfflineQueue() async {
+    final queued = await OfflineAttendanceQueue.loadAll();
+    if (queued.isEmpty) {
+      if (mounted && _offlineQueueCount != 0) {
+        setState(() => _offlineQueueCount = 0);
+      }
+      return;
+    }
+    final remaining = <OfflineAttendanceItem>[];
+    var synced = 0;
+    for (final item in queued) {
+      try {
+        if (item.type == 'clock_out') {
+          await widget.api.clockOut();
+        } else {
+          await widget.api.clockIn(
+            lat: item.latitude,
+            lng: item.longitude,
+            notes: 'Offline sync (${item.queuedAtIso})',
+          );
+        }
+        synced++;
+      } catch (_) {
+        remaining.add(item);
+      }
+    }
+    await OfflineAttendanceQueue.saveAll(remaining);
+    if (!mounted) return;
+    setState(() {
+      _offlineQueueCount = remaining.length;
+      if (synced > 0) {
+        _isError = false;
+        _feedback = '$synced absensi offline berhasil disinkronkan.';
+      }
+    });
+  }
+
+  bool _isNetworkError(String msg) {
+    final lower = msg.toLowerCase();
+    return lower.contains('socketexception') ||
+        lower.contains('clientexception') ||
+        lower.contains('connection') ||
+        lower.contains('failed host lookup') ||
+        lower.contains('timed out');
+  }
+
   Future<void> _loadAll({bool silent = false}) async {
+    await _syncOfflineQueue();
     if (!silent) {
       setState(() {
         _loading = true;
@@ -314,10 +364,15 @@ class _AttendanceTabState extends State<AttendanceTab> {
         }
       }
 
+      final previewBytes = await picked.readAsBytes().catchError(
+        (_) => Uint8List(0),
+      );
+      if (!mounted) return;
       setState(() {
         _isError = false;
         _feedback = null;
         _selfieFile = picked;
+        _selfiePreviewBytes = previewBytes.isNotEmpty ? previewBytes : null;
       });
     } catch (err) {
       if (!mounted) return;
@@ -381,6 +436,7 @@ class _AttendanceTabState extends State<AttendanceTab> {
       setState(() {
         _upsertTodayRecord(created);
         _selfieFile = null;
+        _selfiePreviewBytes = null;
         _isError = false;
         _feedback = jamMasukText != '--:--'
             ? 'Clock-In GPS berhasil dicatat ($jamMasukText)$distText.'
@@ -390,12 +446,31 @@ class _AttendanceTabState extends State<AttendanceTab> {
     } catch (err) {
       if (!mounted) return;
       final msg = err.toString().replaceFirst('Exception: ', '');
-      setState(() {
-        _isError = true;
-        _feedback = msg;
-      });
-      if (msg.toLowerCase().contains('already clocked in')) {
-        await _loadAll(silent: true);
+      if (_isNetworkError(msg) && _myLocation != null) {
+        await OfflineAttendanceQueue.enqueue(
+          OfflineAttendanceItem(
+            type: 'clock_in',
+            latitude: _myLocation!.latitude,
+            longitude: _myLocation!.longitude,
+            queuedAtIso: DateTime.now().toIso8601String(),
+          ),
+        );
+        final count = (await OfflineAttendanceQueue.loadAll()).length;
+        if (!mounted) return;
+        setState(() {
+          _offlineQueueCount = count;
+          _isError = false;
+          _feedback =
+              'Koneksi terputus. Clock-In disimpan offline ($count antrean) dan akan disinkronkan otomatis.';
+        });
+      } else {
+        setState(() {
+          _isError = true;
+          _feedback = msg;
+        });
+        if (msg.toLowerCase().contains('already clocked in')) {
+          await _loadAll(silent: true);
+        }
       }
     } finally {
       if (mounted) {
@@ -960,9 +1035,13 @@ class _AttendanceTabState extends State<AttendanceTab> {
               shiftProgress: _shiftProgress(),
               shiftWindowLabel: _activeShift.windowLabel,
               selfieFileName: _selfieFile?.name,
+              selfiePreviewBytes: _selfiePreviewBytes,
               acting: _acting,
               onPickSelfie: _pickSelfie,
-              onClearSelfie: () => setState(() => _selfieFile = null),
+              onClearSelfie: () => setState(() {
+                _selfieFile = null;
+                _selfiePreviewBytes = null;
+              }),
               onClockIn: _clockIn,
               onClockOut: _clockOut,
             ),
@@ -1221,6 +1300,7 @@ class _AttendanceHeroCard extends StatelessWidget {
     required this.shiftProgress,
     this.shiftWindowLabel = '08:00 - 17:00',
     required this.selfieFileName,
+    this.selfiePreviewBytes,
     required this.acting,
     required this.onPickSelfie,
     required this.onClearSelfie,
@@ -1238,6 +1318,7 @@ class _AttendanceHeroCard extends StatelessWidget {
   final double shiftProgress;
   final String shiftWindowLabel;
   final String? selfieFileName;
+  final Uint8List? selfiePreviewBytes;
   final bool acting;
   final VoidCallback onPickSelfie;
   final VoidCallback onClearSelfie;
@@ -1322,86 +1403,64 @@ class _AttendanceHeroCard extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 12),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
             decoration: BoxDecoration(
               color: Colors.white.withValues(alpha: 0.10),
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
               border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
             ),
             child: Row(
               children: [
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        'Siap berkarya hari ini,',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.78),
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w500,
-                        ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        employeeName,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 14.5,
-                          fontWeight: FontWeight.w800,
-                        ),
-                      ),
-                    ],
-                  ),
+                Icon(
+                  Icons.schedule_rounded,
+                  size: 16,
+                  color: Colors.white.withValues(alpha: 0.8),
                 ),
-                const SizedBox(width: 10),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withValues(alpha: 0.12),
-                    borderRadius: BorderRadius.circular(13),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.18),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Waktu Saat Ini',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      color: Colors.white.withValues(alpha: 0.82),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
                     ),
                   ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.baseline,
-                    textBaseline: TextBaseline.alphabetic,
-                    children: [
-                      Text(
-                        timeLabel,
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: -0.3,
-                          fontFeatures: [FontFeature.tabularFigures()],
-                        ),
+                ),
+                const SizedBox(width: 8),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
+                  children: [
+                    Text(
+                      timeLabel,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.3,
+                        fontFeatures: [FontFeature.tabularFigures()],
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        'WIB',
-                        style: TextStyle(
-                          color: Colors.white.withValues(alpha: 0.76),
-                          fontSize: 10,
-                          fontWeight: FontWeight.w700,
-                        ),
+                    ),
+                    const SizedBox(width: 4),
+                    Text(
+                      'WIB',
+                      style: TextStyle(
+                        color: Colors.white.withValues(alpha: 0.76),
+                        fontSize: 10,
+                        fontWeight: FontWeight.w700,
                       ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 16),
           const SizedBox(height: 14),
 
           Row(
@@ -1486,18 +1545,41 @@ class _AttendanceHeroCard extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    Container(
-                      padding: const EdgeInsets.all(7),
-                      decoration: BoxDecoration(
-                        color: Colors.white.withValues(alpha: 0.14),
+                    if (selfiePreviewBytes != null)
+                      ClipRRect(
                         borderRadius: BorderRadius.circular(10),
+                        child: Image.memory(
+                          selfiePreviewBytes!,
+                          width: 34,
+                          height: 34,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stack) => Container(
+                            padding: const EdgeInsets.all(7),
+                            decoration: BoxDecoration(
+                              color: Colors.white.withValues(alpha: 0.14),
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                            child: const Icon(
+                              Icons.camera_alt_outlined,
+                              color: Colors.white,
+                              size: 16,
+                            ),
+                          ),
+                        ),
+                      )
+                    else
+                      Container(
+                        padding: const EdgeInsets.all(7),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: const Icon(
+                          Icons.camera_alt_outlined,
+                          color: Colors.white,
+                          size: 16,
+                        ),
                       ),
-                      child: const Icon(
-                        Icons.camera_alt_outlined,
-                        color: Colors.white,
-                        size: 16,
-                      ),
-                    ),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(

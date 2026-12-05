@@ -76,6 +76,7 @@ class _LoginScreenState extends State<LoginScreen> {
         _passCtrl.text,
       );
       await ApiConfig.saveToken(session.token);
+      await ApiConfig.saveLastEmail(_emailCtrl.text.trim());
       if (!mounted) return;
       widget.onAuthenticated(session);
     } catch (err) {

@@ -704,6 +704,91 @@ class NotificationFeed {
   }
 }
 
+class ApprovalItem {
+  const ApprovalItem({
+    required this.id,
+    required this.entityType,
+    required this.entityId,
+    required this.approverRole,
+    required this.status,
+    required this.title,
+    required this.requester,
+    required this.department,
+    required this.summaryInfo,
+    this.comment,
+  });
+
+  final int id;
+  final String entityType;
+  final int entityId;
+  final String approverRole;
+  final String status;
+  final String title;
+  final String requester;
+  final String department;
+  final String summaryInfo;
+  final String? comment;
+
+  factory ApprovalItem.fromJson(Map<String, dynamic> json) {
+    return ApprovalItem(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      entityType: json['entity_type']?.toString() ?? '',
+      entityId: (json['entity_id'] as num?)?.toInt() ?? 0,
+      approverRole: json['approver_role']?.toString() ?? '',
+      status: json['status']?.toString() ?? 'pending',
+      title: json['title']?.toString() ?? 'Pengajuan',
+      requester: json['requester']?.toString() ?? 'Karyawan',
+      department: json['department']?.toString() ?? '-',
+      summaryInfo: json['summary_info']?.toString() ?? '-',
+      comment: json['comment']?.toString(),
+    );
+  }
+}
+
+class DirectoryMember {
+  const DirectoryMember({
+    required this.id,
+    required this.employeeCode,
+    required this.fullName,
+    required this.email,
+    this.phone,
+    this.avatarUrl,
+    required this.departmentName,
+    required this.positionTitle,
+    required this.isManager,
+    required this.isOnLeave,
+    this.leaveUntil,
+  });
+
+  final int id;
+  final String employeeCode;
+  final String fullName;
+  final String email;
+  final String? phone;
+  final String? avatarUrl;
+  final String departmentName;
+  final String positionTitle;
+  final bool isManager;
+  final bool isOnLeave;
+  final String? leaveUntil;
+
+  factory DirectoryMember.fromJson(Map<String, dynamic> json) {
+    return DirectoryMember(
+      id: (json['id'] as num?)?.toInt() ?? 0,
+      employeeCode: json['employee_code']?.toString() ?? '-',
+      fullName: json['full_name']?.toString() ?? 'Karyawan',
+      email: json['email']?.toString() ?? '',
+      phone: json['phone']?.toString(),
+      avatarUrl: json['avatar_url']?.toString(),
+      departmentName: json['department_name']?.toString() ?? '-',
+      positionTitle: json['position_title']?.toString() ?? '-',
+      isManager: json['is_manager'] as bool? ?? false,
+      isOnLeave: json['is_on_leave'] as bool? ?? false,
+      leaveUntil: json['leave_until']?.toString(),
+    );
+  }
+}
+
 class AuthSession {
   const AuthSession({
     required this.token,

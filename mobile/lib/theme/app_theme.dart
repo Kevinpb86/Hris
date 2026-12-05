@@ -1,4 +1,25 @@
 import 'package:flutter/material.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+final ValueNotifier<ThemeMode> appThemeModeNotifier = ValueNotifier<ThemeMode>(
+  ThemeMode.light,
+);
+
+Future<void> loadSavedThemeMode() async {
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    final isDark = prefs.getBool('hris_dark_mode') ?? false;
+    appThemeModeNotifier.value = isDark ? ThemeMode.dark : ThemeMode.light;
+  } catch (_) {}
+}
+
+Future<void> setAppThemeMode(bool isDark) async {
+  appThemeModeNotifier.value = isDark ? ThemeMode.dark : ThemeMode.light;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool('hris_dark_mode', isDark);
+  } catch (_) {}
+}
 
 class AppColors {
   static const canvas = Color(0xFFF3F6FB);
@@ -89,6 +110,62 @@ class AppTheme {
             borderRadius: BorderRadius.circular(15),
           ),
           textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+        ),
+      ),
+    );
+  }
+
+  static ThemeData get dark {
+    const darkCanvas = Color(0xFF07090F);
+    const darkSurface = Color(0xFF111520);
+    const darkSurfaceMuted = Color(0xFF181E2E);
+    const darkBorder = Color(0xFF262F45);
+    const darkInk = Color(0xFFF8FAFC);
+
+    final base = ThemeData(
+      useMaterial3: true,
+      brightness: Brightness.dark,
+      colorScheme: ColorScheme.fromSeed(
+        seedColor: AppColors.primary,
+        brightness: Brightness.dark,
+        surface: darkSurface,
+      ),
+      scaffoldBackgroundColor: darkCanvas,
+    );
+
+    return base.copyWith(
+      appBarTheme: const AppBarTheme(
+        backgroundColor: darkSurface,
+        foregroundColor: darkInk,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+      ),
+      bottomSheetTheme: const BottomSheetThemeData(
+        backgroundColor: darkSurface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      dialogTheme: const DialogThemeData(
+        backgroundColor: darkSurface,
+        surfaceTintColor: Colors.transparent,
+      ),
+      inputDecorationTheme: InputDecorationTheme(
+        filled: true,
+        fillColor: darkSurfaceMuted,
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 14,
+        ),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: darkBorder),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: darkBorder),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
         ),
       ),
     );

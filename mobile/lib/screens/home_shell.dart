@@ -1,7 +1,10 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:hris_mobile/models/hris_models.dart';
+import 'package:hris_mobile/screens/approval_tab.dart';
 import 'package:hris_mobile/screens/attendance_tab.dart';
 import 'package:hris_mobile/screens/digital_id_card_screen.dart';
+import 'package:hris_mobile/screens/directory_tab.dart';
 import 'package:hris_mobile/screens/leave_tab.dart';
 import 'package:hris_mobile/screens/payslip_tab.dart';
 import 'package:hris_mobile/screens/profile_tab.dart';
@@ -37,6 +40,12 @@ class _HomeShellState extends State<HomeShell>
   int _slideDir = 1;
   late final AnimationController _tabController;
   late final Animation<double> _tabProgress;
+  NotificationFeed _notificationFeed =
+      const NotificationFeed(items: [], unreadCount: 0);
+  int _pendingApprovals = 0;
+
+  bool get _canApprove =>
+      widget.user.role == 'manager' || widget.user.role == 'hr_admin';
 
   @override
   void initState() {
@@ -50,6 +59,164 @@ class _HomeShellState extends State<HomeShell>
       parent: _tabController,
       curve: Curves.easeOutCubic,
       reverseCurve: Curves.easeInCubic,
+    );
+    _loadNotifications();
+    _registerDevice();
+    if (_canApprove) {
+      _loadPendingApprovals();
+    }
+  }
+
+  Future<void> _registerDevice() async {
+    try {
+      final platform = kIsWeb ? 'web' : defaultTargetPlatform.name;
+      await widget.api.registerDeviceToken(
+        platform: platform,
+        deviceToken: 'hris-$platform-${widget.user.id}',
+      );
+    } catch (_) {}
+  }
+
+  Future<void> _loadPendingApprovals() async {
+    try {
+      final list = await widget.api.getApprovals(status: 'pending');
+      if (!mounted) return;
+      setState(() => _pendingApprovals = list.length);
+    } catch (_) {}
+  }
+
+  Future<void> _loadNotifications() async {
+    try {
+      final feed = await widget.api.getNotifications();
+      if (!mounted) return;
+      setState(() => _notificationFeed = feed);
+    } catch (_) {}
+  }
+
+  Future<void> _openNotificationsSheet() async {
+    await _loadNotifications();
+    if (!mounted) return;
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: AppColors.surface,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
+      ),
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setModalState) => SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: AppColors.border,
+                      borderRadius: BorderRadius.circular(999),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    const Expanded(
+                      child: Text(
+                        'Notifikasi HRIS',
+                        style: TextStyle(
+                          fontSize: 16.5,
+                          fontWeight: FontWeight.w800,
+                          color: AppColors.ink,
+                        ),
+                      ),
+                    ),
+                    if (_notificationFeed.unreadCount > 0)
+                      TextButton(
+                        onPressed: () async {
+                          await widget.api
+                              .markAllNotificationsRead()
+                              .catchError((_) {});
+                          await _loadNotifications();
+                          if (ctx.mounted) setModalState(() {});
+                        },
+                        child: Text(
+                          'Tandai Dibaca (${_notificationFeed.unreadCount})',
+                          style: const TextStyle(
+                            fontSize: 12,
+                            fontWeight: FontWeight.w700,
+                            color: AppColors.primary,
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+                const SizedBox(height: 8),
+                if (_notificationFeed.items.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.symmetric(vertical: 20),
+                    child: Text(
+                      'Belum ada notifikasi terbaru.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: AppColors.inkMuted, fontSize: 13),
+                    ),
+                  )
+                else
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 320),
+                    child: ListView.separated(
+                      shrinkWrap: true,
+                      itemCount: _notificationFeed.items.take(8).length,
+                      separatorBuilder: (_, _) => const SizedBox(height: 8),
+                      itemBuilder: (_, idx) {
+                        final n = _notificationFeed.items[idx];
+                        return Container(
+                          padding: const EdgeInsets.all(12),
+                          decoration: BoxDecoration(
+                            color: n.isRead
+                                ? AppColors.surfaceMuted
+                                : AppColors.primarySoft,
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: n.isRead
+                                  ? AppColors.border
+                                  : const Color(0xFFC7D2FE),
+                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                n.title,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  color: AppColors.ink,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                n.body,
+                                style: const TextStyle(
+                                  fontSize: 12,
+                                  color: AppColors.inkMuted,
+                                ),
+                              ),
+                            ],
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 
@@ -69,23 +236,36 @@ class _HomeShellState extends State<HomeShell>
     _tabController.forward(from: 0);
   }
 
-  static const _tabs = [
-    _NavItem(
+  List<_NavItem> get _tabs => [
+    const _NavItem(
       icon: Icons.access_time_outlined,
       activeIcon: Icons.access_time_filled,
       label: 'Absensi',
     ),
-    _NavItem(
+    const _NavItem(
       icon: Icons.flight_takeoff_outlined,
       activeIcon: Icons.flight_takeoff_rounded,
       label: 'Cuti',
     ),
-    _NavItem(
+    if (_canApprove)
+      _NavItem(
+        icon: Icons.fact_check_outlined,
+        activeIcon: Icons.fact_check_rounded,
+        label: 'Approval',
+        badgeCount: _pendingApprovals,
+      )
+    else
+      const _NavItem(
+        icon: Icons.groups_outlined,
+        activeIcon: Icons.groups_rounded,
+        label: 'Tim',
+      ),
+    const _NavItem(
       icon: Icons.receipt_long_outlined,
       activeIcon: Icons.receipt_long_rounded,
       label: 'Slip Gaji',
     ),
-    _NavItem(
+    const _NavItem(
       icon: Icons.person_outline_rounded,
       activeIcon: Icons.person_rounded,
       label: 'Profil',
@@ -308,6 +488,56 @@ class _HomeShellState extends State<HomeShell>
                       ),
                       const SizedBox(width: 6),
                       Tooltip(
+                        message: 'Notifikasi HRIS',
+                        child: Stack(
+                          clipBehavior: Clip.none,
+                          children: [
+                            Material(
+                              color: AppColors.surfaceMuted,
+                              borderRadius: BorderRadius.circular(12),
+                              child: InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: _openNotificationsSheet,
+                                child: const SizedBox(
+                                  width: 36,
+                                  height: 36,
+                                  child: Icon(
+                                    Icons.notifications_none_rounded,
+                                    size: 18,
+                                    color: AppColors.ink,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            if (_notificationFeed.unreadCount > 0)
+                              Positioned(
+                                right: -2,
+                                top: -2,
+                                child: Container(
+                                  width: 15,
+                                  height: 15,
+                                  decoration: const BoxDecoration(
+                                    color: AppColors.rose,
+                                    shape: BoxShape.circle,
+                                  ),
+                                  alignment: Alignment.center,
+                                  child: Text(
+                                    _notificationFeed.unreadCount > 9
+                                        ? '9+'
+                                        : '${_notificationFeed.unreadCount}',
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 8.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Tooltip(
                         message: 'Kartu ID Digital',
                         child: Material(
                           color: AppColors.primarySoft,
@@ -378,6 +608,20 @@ class _HomeShellState extends State<HomeShell>
                 defaultShift: widget.defaultShift,
               ),
               LeaveTab(api: widget.api),
+              if (_canApprove)
+                ApprovalTab(
+                  api: widget.api,
+                  onPendingCountChanged: (count) {
+                    if (mounted && _pendingApprovals != count) {
+                      setState(() => _pendingApprovals = count);
+                    }
+                  },
+                )
+              else
+                DirectoryTab(
+                  api: widget.api,
+                  managerName: widget.employee?.managerName,
+                ),
               PayslipTab(
                 api: widget.api,
                 employee: widget.employee,
@@ -441,11 +685,13 @@ class _NavItem {
     required this.icon,
     required this.activeIcon,
     required this.label,
+    this.badgeCount = 0,
   });
 
   final IconData icon;
   final IconData activeIcon;
   final String label;
+  final int badgeCount;
 }
 
 class _BottomNavTile extends StatelessWidget {
@@ -477,15 +723,43 @@ class _BottomNavTile extends StatelessWidget {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              AnimatedScale(
-                scale: selected ? 1.08 : 1.0,
-                duration: const Duration(milliseconds: 180),
-                curve: Curves.easeOutCubic,
-                child: Icon(
-                  selected ? item.activeIcon : item.icon,
-                  size: 21,
-                  color: selected ? AppColors.primary : AppColors.inkMuted,
-                ),
+              Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  AnimatedScale(
+                    scale: selected ? 1.08 : 1.0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOutCubic,
+                    child: Icon(
+                      selected ? item.activeIcon : item.icon,
+                      size: 21,
+                      color: selected ? AppColors.primary : AppColors.inkMuted,
+                    ),
+                  ),
+                  if (item.badgeCount > 0)
+                    Positioned(
+                      right: -8,
+                      top: -4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                          vertical: 1,
+                        ),
+                        decoration: BoxDecoration(
+                          color: AppColors.rose,
+                          borderRadius: BorderRadius.circular(999),
+                        ),
+                        child: Text(
+                          item.badgeCount > 9 ? '9+' : '${item.badgeCount}',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
               ),
               const SizedBox(height: 3),
               AnimatedDefaultTextStyle(

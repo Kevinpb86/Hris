@@ -87,6 +87,7 @@ Authorization: Bearer <jwt_token>
 | `DELETE` | `/api/v1/announcements/:id` | `hr_admin` | Hapus pengumuman HR. |
 | `GET` | `/api/v1/holidays` | Auth | Daftar hari libur nasional & cuti bersama untuk card kalender. |
 | `POST` | `/api/v1/holidays` | `hr_admin` | Tambah jadwal hari libur baru (`holiday_date`, `name`, `is_national`). |
+| `GET` | `/api/v1/directory` | Auth | Direktori rekan kerja non-sensitif (nama, NIK, divisi, jabatan, email, HP, status cuti hari ini). |
 
 ---
 

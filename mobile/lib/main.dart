@@ -32,6 +32,7 @@ class _HrisMobileAppState extends State<HrisMobileApp> {
   }
 
   Future<void> _bootstrap() async {
+    await loadSavedThemeMode();
     final baseUrl = await ApiConfig.loadBaseUrl();
     final token = await ApiConfig.loadToken();
     final client = HrisApiClient(baseUrl: baseUrl, token: token);
@@ -78,11 +79,15 @@ class _HrisMobileAppState extends State<HrisMobileApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'HRIS Mobile',
-      debugShowCheckedModeBanner: false,
-      theme: AppTheme.light,
-      home: _bootstrapping || _api == null
+    return ValueListenableBuilder<ThemeMode>(
+      valueListenable: appThemeModeNotifier,
+      builder: (context, mode, _) => MaterialApp(
+        title: 'HRIS Mobile',
+        debugShowCheckedModeBanner: false,
+        theme: AppTheme.light,
+        darkTheme: AppTheme.dark,
+        themeMode: mode,
+        home: _bootstrapping || _api == null
           ? const Scaffold(
               body: Center(
                 child: Column(
@@ -127,6 +132,7 @@ class _HrisMobileAppState extends State<HrisMobileApp> {
               },
               onLogout: _logout,
             ),
+      ),
     );
   }
 }

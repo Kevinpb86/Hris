@@ -504,4 +504,35 @@ class HrisApiClient {
         .map((e) => HolidayItem.fromJson(e as Map<String, dynamic>))
         .toList();
   }
+
+  Future<List<DirectoryMember>> getDirectory() async {
+    final data = await _request('GET', '/directory') as List<dynamic>;
+    return data
+        .map((e) => DirectoryMember.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<List<ApprovalItem>> getApprovals({String status = 'pending'}) async {
+    final data =
+        await _request('GET', '/approvals?status=$status') as List<dynamic>;
+    return data
+        .map((e) => ApprovalItem.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<void> decideApproval({
+    required int id,
+    required String action,
+    String? comment,
+  }) async {
+    await _request(
+      'POST',
+      '/approvals/$id/decide',
+      body: {
+        'action': action,
+        if (comment != null && comment.trim().isNotEmpty)
+          'comment': comment.trim(),
+      },
+    );
+  }
 }

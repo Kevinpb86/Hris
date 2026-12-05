@@ -16,3 +16,8 @@ backend/uploads/
 # OS & Editor
 .DS_Store
 Thumbs.db
+
+# Android release signing secrets
+mobile/android/key.properties
+mobile/android/app/*.jks
+mobile/android/app/*.keystore

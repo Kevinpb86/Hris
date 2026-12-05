@@ -512,3 +512,71 @@ func fetchLatestApprovalComments(db *gorm.DB, entityType string, entityIDs []uin
 	}
 	return out
 }
+
+type DirectoryEntry struct {
+	ID             uint64  `json:"id"`
+	EmployeeCode   string  `json:"employee_code"`
+	FullName       string  `json:"full_name"`
+	Email          string  `json:"email"`
+	Phone          *string `json:"phone,omitempty"`
+	AvatarURL      *string `json:"avatar_url,omitempty"`
+	DepartmentName string  `json:"department_name"`
+	PositionTitle  string  `json:"position_title"`
+	IsManager      bool    `json:"is_manager"`
+	IsOnLeave      bool    `json:"is_on_leave"`
+	LeaveUntil     *string `json:"leave_until,omitempty"`
+}
+
+func (h *ESSHandler) ListDirectory(c *gin.Context) {
+	var employees []model.Employee
+	if err := h.db.Preload("Department").Preload("Position").Preload("User").
+		Where("employment_status <> ?", "resigned").
+		Order("full_name ASC").
+		Find(&employees).Error; err != nil {
+		Fail(c, http.StatusInternalServerError, "failed to load directory")
+		return
+	}
+
+	today := time.Now().Format("2006-01-02")
+	var activeLeaves []model.LeaveRequest
+	_ = h.db.Where("status = ? AND start_date <= ? AND end_date >= ?", "approved", today, today).
+		Find(&activeLeaves).Error
+
+	leaveByEmp := make(map[uint64]string, len(activeLeaves))
+	for _, lr := range activeLeaves {
+		leaveByEmp[lr.EmployeeID] = lr.EndDate.Format("2006-01-02")
+	}
+
+	out := make([]DirectoryEntry, 0, len(employees))
+	for _, emp := range employees {
+		dept := "-"
+		if emp.Department != nil {
+			dept = emp.Department.Name
+		}
+		pos := "-"
+		if emp.Position != nil {
+			pos = emp.Position.Title
+		}
+		isMgr := emp.User != nil && (emp.User.Role == "manager" || emp.User.Role == "hr_admin")
+		endDate, onLeave := leaveByEmp[emp.ID]
+		var leaveUntil *string
+		if onLeave {
+			leaveUntil = &endDate
+		}
+		out = append(out, DirectoryEntry{
+			ID:             emp.ID,
+			EmployeeCode:   emp.EmployeeCode,
+			FullName:       emp.FullName,
+			Email:          emp.Email,
+			Phone:          emp.Phone,
+			AvatarURL:      emp.AvatarURL,
+			DepartmentName: dept,
+			PositionTitle:  pos,
+			IsManager:      isMgr,
+			IsOnLeave:      onLeave,
+			LeaveUntil:     leaveUntil,
+		})
+	}
+
+	OK(c, "directory loaded", out)
+}

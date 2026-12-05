@@ -6,11 +6,13 @@ Aplikasi **Employee Self-Service (ESS)** berbasis **Flutter** untuk Android, Web
 
 * `company_profile_screen.dart` — Halaman selamat datang dengan data dinamis dari `GET /api/v1/public/company-profile`.
 * `login_screen.dart` — Autentikasi JWT berikut pengaturan endpoint server API (`SharedPreferences`).
-* `home_shell.dart` — Navigasi utama 4 tab (*Absensi*, *Cuti*, *Slip Gaji*, *Profil*) dengan avatar user dan logout sesi server.
-* `attendance_tab.dart` — Absensi GPS + geofencing + selfie, progres shift dinamis (`default_shift`), pengajuan lembur, dan koreksi absensi (filter `?mine=true` & batal koreksi pending).
+* `home_shell.dart` — Navigasi dinamis 5 tab (*Employee*: **Tim/Direktori**; *Manager/HR*: **Approval**), top navbar *Floating Glass Pill*, badge notifikasi HRIS, dan logout sesi server.
+* `attendance_tab.dart` — Absensi GPS + anti-Fake GPS (`isMocked`) + antrean offline (`offline_attendance_queue.dart`), selfie kamera/galeri (maks. 24 jam) + thumbnail preview, progres shift dinamis, lembur, dan koreksi absensi.
+* `approval_tab.dart` — Tab khusus `manager` & `hr_admin` untuk menyetujui/menolak pengajuan Cuti, Lembur, dan Koreksi Absen beserta riwayat keputusan.
+* `directory_tab.dart` — Tab **Tim / Direktori** khusus karyawan untuk mencari rekan kerja per departemen, melihat atasan langsung, info *Sedang Cuti Hari Ini*, dan salin kontak.
 * `leave_tab.dart` — Grid 2×2 saldo 4 kuota cuti (**Cuti Tahunan**, **Cuti Sakit**, **Cuti Menikah**, **Cuti Penting**), pengajuan cuti + lampiran, riwayat pengajuan, dan card **Hari Libur Nasional** dengan link **Buka Kalender**.
 * `payslip_tab.dart` — Kartu take home pay, toggle privasi nominal, filter periode, rincian komponen, dan unduh **PDF Slip Gaji** dari backend (`pdf_saver*.dart`).
-* `profile_tab.dart` — Hero ID Card, **Ganti Password Akun**, daftar **Sesi Login Aktif**, feed **Notifikasi HRIS**, serta akses menuju **Edit Profil Karyawan**, **Kartu ID Digital**, dan **Kalender Hari Libur**.
+* `profile_tab.dart` — Hero ID Card, **Ganti Password Akun**, toggle **Mode Gelap (Dark Mode)**, daftar **Sesi Login Aktif**, feed **Notifikasi HRIS**, serta akses menuju **Edit Profil Karyawan**, **Kartu ID Digital**, dan **Kalender Hari Libur**.
 * `edit_profile_screen.dart` — Halaman penuh **Edit Profil Karyawan** dengan kartu foto hero, 3 tab (*Data Diri*, *Payroll & Pajak*, *Password*), preset bank cepat, indikator kekuatan password, dan pembaruan profil + password terpadu.
 * `digital_id_card_screen.dart` — Layar **Kartu Akses Karyawan Full-Screen** bergaya Access Pass dengan animasi flip 3D dan **QR Code verifikasi HMAC-SHA256** (`qr_flutter`).
 * `holiday_calendar_sheet.dart` — Sheet kalender bulanan interaktif 7-kolom untuk hari libur nasional & cuti bersama beserta tombol salin link Google Calendar.

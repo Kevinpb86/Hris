@@ -322,6 +322,63 @@ class _FakeHrisApiClient extends HrisApiClient {
       isNational: true,
     ),
   ];
+
+  final List<ApprovalItem> _mockApprovals = [
+    const ApprovalItem(
+      id: 101,
+      entityType: 'leave_request',
+      entityId: 5,
+      approverRole: 'manager',
+      status: 'pending',
+      title: 'Cuti Tahunan',
+      requester: 'Nadia Putri',
+      department: 'Product',
+      summaryInfo: '08 Dec 2026 - 10 Dec 2026',
+    ),
+  ];
+
+  String? lastApprovalDecision;
+
+  @override
+  Future<List<ApprovalItem>> getApprovals({String status = 'pending'}) async =>
+      List<ApprovalItem>.from(_mockApprovals);
+
+  @override
+  Future<void> decideApproval({
+    required int id,
+    required String action,
+    String? comment,
+  }) async {
+    lastApprovalDecision = '$id:$action';
+    _mockApprovals.removeWhere((e) => e.id == id);
+  }
+
+  @override
+  Future<List<DirectoryMember>> getDirectory() async => const [
+    DirectoryMember(
+      id: 20,
+      employeeCode: 'EMP-002',
+      fullName: 'Budi Santoso',
+      email: 'manager@hris.local',
+      phone: '081299001122',
+      departmentName: 'Engineering',
+      positionTitle: 'Engineering Manager',
+      isManager: true,
+      isOnLeave: false,
+    ),
+    DirectoryMember(
+      id: 21,
+      employeeCode: 'EMP-003',
+      fullName: 'Nadia Putri',
+      email: 'nadia.putri@hris.local',
+      phone: '081277889900',
+      departmentName: 'Product',
+      positionTitle: 'Product Designer',
+      isManager: false,
+      isOnLeave: true,
+      leaveUntil: '2026-12-08',
+    ),
+  ];
 }
 
 void main() {
@@ -710,6 +767,8 @@ void main() {
       expect(find.text('Koreksi (1)'), findsOneWidget);
 
       // Switch to Lembur view
+      await tester.ensureVisible(find.text('Lembur (2)'));
+      await tester.pump();
       await tester.tap(find.text('Lembur (2)'));
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 150));
@@ -1259,6 +1318,123 @@ void main() {
       await tester.pump();
 
       expect(find.text('Selfie siap: fresh-gallery.jpg'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'HomeShell shows 5th Approval tab for manager and approves pending request',
+    (tester) async {
+      final api = _FakeHrisApiClient();
+      const managerUser = UserProfile(
+        id: 2,
+        email: 'budi@hris.local',
+        role: 'manager',
+        isActive: true,
+      );
+      const managerEmp = EmployeeProfile(
+        id: 20,
+        employeeCode: 'EMP-002',
+        fullName: 'Budi Santoso',
+        email: 'budi@hris.local',
+        departmentName: 'Engineering',
+        positionTitle: 'Engineering Manager',
+      );
+
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeShell(
+            api: api,
+            user: managerUser,
+            employee: managerEmp,
+            onEmployeeUpdated: (_) {},
+            onLogout: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+
+      expect(find.text('Approval'), findsOneWidget);
+      await tester.tap(find.text('Approval'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+
+      expect(find.text('Pusat Approval Tim'), findsOneWidget);
+      expect(find.text('Nadia Putri'), findsOneWidget);
+      expect(find.text('Setujui'), findsOneWidget);
+
+      await tester.tap(find.text('Setujui'));
+      await tester.pumpAndSettle();
+      expect(find.text('Setujui Pengajuan?'), findsOneWidget);
+
+      await tester.tap(find.text('Konfirmasi Setujui'));
+      await tester.pumpAndSettle();
+
+      expect(api.lastApprovalDecision, '101:approve');
+      expect(
+        find.text('Pengajuan Nadia Putri berhasil disetujui.'),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'HomeShell shows Tim directory tab for employee and opens contact sheet',
+    (tester) async {
+      final api = _FakeHrisApiClient();
+      const empUser = UserProfile(
+        id: 1,
+        email: 'fajar@hris.local',
+        role: 'employee',
+        isActive: true,
+      );
+      const emp = EmployeeProfile(
+        id: 10,
+        employeeCode: 'EMP-010',
+        fullName: 'Fajar Nugroho',
+        email: 'fajar@hris.local',
+        departmentName: 'Engineering',
+        positionTitle: 'Backend Engineer',
+        managerName: 'Budi Santoso',
+      );
+
+      tester.view.physicalSize = const Size(360, 780);
+      tester.view.devicePixelRatio = 1.0;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: HomeShell(
+            api: api,
+            user: empUser,
+            employee: emp,
+            onEmployeeUpdated: (_) {},
+            onLogout: () {},
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+
+      expect(find.text('Tim'), findsOneWidget);
+      await tester.tap(find.text('Tim'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 220));
+
+      expect(find.text('Direktori & Tim Kerja'), findsOneWidget);
+      expect(find.text('Sedang Cuti Hari Ini'), findsOneWidget);
+      expect(find.text('Budi Santoso'), findsWidgets);
+
+      await tester.tap(find.text('Budi Santoso').last);
+      await tester.pumpAndSettle();
+      expect(find.text('Salin Email'), findsOneWidget);
+      expect(find.text('Salin No. HP'), findsOneWidget);
     },
   );
 }

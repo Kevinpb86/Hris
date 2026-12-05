@@ -328,20 +328,36 @@ func ensureDefaultCompanyProfile(db *gorm.DB) error {
 }
 
 func ensureDefaultOfficeLocation(db *gorm.DB) error {
+	const (
+		targetLat  = -6.249271892416404
+		targetLng  = 107.07494873986988
+		targetName = "Kantor Utama"
+		targetAddr = "Bekasi, Jawa Barat"
+	)
+
 	var count int64
 	if err := db.Model(&model.OfficeLocation{}).Count(&count).Error; err != nil {
 		return err
 	}
 	if count > 0 {
-		return nil
+		// Update existing default office if it still points to the old Jakarta seed.
+		return db.Model(&model.OfficeLocation{}).
+			Where("name = ? OR (ABS(latitude - ?) < 0.0001 AND ABS(longitude - ?) < 0.0001)",
+				"Kantor Pusat Jakarta", -6.225014, 106.809561).
+			Updates(map[string]any{
+				"name":      targetName,
+				"address":   targetAddr,
+				"latitude":  targetLat,
+				"longitude": targetLng,
+			}).Error
 	}
 
-	addr := "Jl. Jend. Sudirman Kav. 52-53, Jakarta Selatan"
+	addr := targetAddr
 	office := model.OfficeLocation{
-		Name:            "Kantor Pusat Jakarta",
+		Name:            targetName,
 		Address:         &addr,
-		Latitude:        -6.225014,
-		Longitude:       106.809561,
+		Latitude:        targetLat,
+		Longitude:       targetLng,
 		RadiusMeters:    200,
 		EnforceGeofence: true,
 		IsActive:        true,
